@@ -443,21 +443,24 @@ select.field { appearance: none; padding-right: 34px; font-size: 0.95rem; backgr
 .remove:hover { border-color: var(--ink); }
 .remove svg { width: 14px; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; }
 
-.variants { display: grid; gap: 10px; }
-.variants summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 32px;
-  font-weight: 800;
-  color: var(--ink);
-  cursor: pointer;
-  list-style: none;
-}
-.variants summary::-webkit-details-marker { display: none; }
-.variants summary::after { content: ''; width: 12px; height: 8px; background: var(--chevron) center / contain no-repeat; transition: transform 0.2s var(--ease-out); }
-.variants[open] summary { margin-bottom: 2px; }
-.variants[open] summary::after { transform: rotate(180deg); }
+/* une place en ligne : un cadre en pointillé, l'invité y mettra son nom */
+.field.static { display: flex; align-items: center; min-width: 0; overflow: hidden; border-style: dashed; background: none; color: var(--ink); white-space: nowrap; text-overflow: ellipsis; }
+
+/* ---------- en ligne ---------- */
+
+.share { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+.share .field { min-width: 0; font-size: 0.92rem; }
+.share .action { min-height: 46px; padding: 6px 18px; font-size: 1.05rem; }
+.net-status { display: grid; justify-items: start; gap: 2px; padding: 10px 14px; border: 2px dashed var(--ink); border-radius: 10px; font-weight: 800; color: var(--ink); }
+:where(#panel) .net-status p { font-size: 0.95rem; }
+.net-status strong { font-weight: 900; }
+.arrivals { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.arrivals li { display: flex; align-items: center; gap: 12px; min-height: 34px; font-weight: 800; font-size: 1.05rem; }
+.arrivals small { margin-left: 6px; font-weight: 700; }
+.arrivals .waiting { color: var(--ink); opacity: 0.6; }
+
+.variants { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.variants legend { float: left; width: 100%; margin-bottom: 2px; padding: 0; font-weight: 800; color: var(--ink); }
 
 .checkbox { display: flex; align-items: center; gap: 12px; cursor: pointer; }
 .checkbox input {

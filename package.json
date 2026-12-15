@@ -10,6 +10,10 @@
     "test": "node --test tests/"
   },
   "devDependencies": {
+    "peer": "^1.0.2",
     "vite": "^8.4.2"
+  },
+  "dependencies": {
+    "peerjs": "^1.5.5"
   }
 }
