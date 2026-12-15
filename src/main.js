@@ -1,0 +1,516 @@
+import './style.css';
+
+import {
+  newGame, roll, choose, stop, endBust, canStop, current, sharedCells, stepsAtRisk, pendingSummits, stopWins,
+  summitsOf, piecesLeft, winningColumns, oneAway, diceSums, goalOf,
+  HEIGHTS, MAX_CLIMBERS,
+} from './game.js';
+import { chooseOption, shouldStop, LEVELS } from './ai.js';
+import { buildBoard, renderPieces, markColumns, discIcon, SEATS } from './board.js';
+
+const STORAGE = 'meije:v4';
+const PREFS = { leapfrog: false, noSharedStop: false, scaledGoal: false };
+const PHASES = ['roll', 'choose', 'decide', 'bust', 'over'];
+const NUMBERS = { 3: 'Trois', 4: 'Quatre', 5: 'Cinq' };
+const goalText = ({ summits, adjacent }) => `${NUMBERS[summits]} sommets${adjacent ? ', ou trois voisins,' : ''} pour gagner.`;
+const $ = (sel) => document.querySelector(sel);
+const svg = $('#board');
+const panel = $('#panel');
+const pieces = buildBoard(svg);
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+// écran étroit, ou téléphone couché : la mise en page compacte de style.css
+const narrow = matchMedia('(max-width: 820px), (orientation: landscape) and (max-height: 500px)');
+
+let aiTimer;
+let aiStep = null; // prochain geste de l'ordinateur, qu'un toucher sur le jeu peut avancer
+let aiPick = null; // paire choisie par l'ordinateur, montrée avant d'être jouée
+let aiDecision = null; // 'roll' ou 'stop', montré avant d'être joué
+let previewed = null; // paire montrée au premier toucher, validée au second
+let confirming = false; // abandon de la partie demandé
+let busy = false; // dés en train de rouler
+let touch = false;
+
+/* ---------- sauvegarde ----------
+   Ce qui revient du navigateur n'est jamais cru sur parole : une sauvegarde abîmée ou d'une autre
+   version est écartée, en gardant les réglages s'ils sont sains. */
+
+const validPlayers = (players) => Array.isArray(players) && players.length >= 2 && players.length <= SEATS.length
+  && new Set(players.map((p) => p?.seat)).size === players.length
+  && players.every((p) => SEATS[p.seat] && typeof p.name === 'string' && (p.kind === 'human' || (p.kind === 'ai' && LEVELS[p.level])));
+
+const validGame = (g) => validPlayers(g?.players) && PHASES.includes(g.phase) && g.players[g.current]
+  && g.players.every((p) => p.progress) && g.claimed && g.climbers && Array.isArray(g.options) && Array.isArray(g.log)
+  && (g.phase !== 'over' || g.players[g.winner]);
+
+function stored() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE)) ?? {};
+  } catch {
+    return {}; // stockage indisponible ou texte illisible
+  }
+}
+
+// variantes qui s'excluent : au saute-mouton, un grimpeur n'est jamais sur la case d'un adversaire
+const EXCLUSIVE = { leapfrog: 'noSharedStop', noSharedStop: 'leapfrog' };
+
+function load() {
+  const { config, game } = stored();
+  if (validPlayers(config?.players)) {
+    const merged = { ...PREFS, ...config };
+    if (merged.leapfrog) merged.noSharedStop = false; // une ancienne sauvegarde pouvait cocher les deux
+    delete merged.roped; // les cordées étaient une option, elles sont toujours là
+    if (validGame(game)) delete game.history; // historique laissé par une version précédente
+    return { config: merged, game: validGame(game) ? game : null };
+  }
+  const players = [
+    { name: 'Joueur 1', seat: 0, kind: 'human' },
+    { name: 'Ordinateur', seat: 1, kind: 'ai', level: 'equilibre' },
+  ];
+  return { config: { ...PREFS, players }, game: null };
+}
+
+const app = load();
+
+function save() {
+  try {
+    localStorage.setItem(STORAGE, JSON.stringify(app));
+  } catch {
+    // stockage indisponible : la partie continue sans sauvegarde
+  }
+}
+
+/* ---------- gabarits ---------- */
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
+const list = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} et ${a.at(-1)}` : `${a[0]}`);
+const de = (name) => (/^[aeiouyhàâéèêîïôû]/i.test(name.trim()) ? `d'${name}` : `de ${name}`);
+const isAI = (g) => current(g).kind === 'ai';
+const humans = (g) => g.players.filter((p) => p.kind === 'human').length;
+const kindLabel = (p) => (p.kind === 'human' ? 'humain' : `ordinateur ${LEVELS[p.level].label}`);
+
+const icon = (seat, size = '') => `<span class="token ${size}" data-icon="${seat}"></span>`;
+const ICON_SIZE = { small: 18, large: 52 };
+
+const PIPS = { 1: [5], 2: [3, 7], 3: [3, 5, 7], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
+const pips = (v) => Array.from({ length: 9 }, (_, i) => `<i${PIPS[v].includes(i + 1) ? ' class="on"' : ''}></i>`).join('');
+const die = (v, cls = '') => `<span class="die ${cls}" role="img" aria-label="dé ${v}">${pips(v)}</span>`;
+
+const button = (act, label, cls, off, chosen) =>
+  `<button type="button" class="action ${cls}${chosen ? ' picked' : ''}" data-act="${act}"${off ? ' disabled' : ''}>${label}</button>`;
+const actions = (...buttons) => `<div class="actions${buttons.length > 1 ? ' two' : ''}">${buttons.join('')}</div>`;
+/** Consigne et actions du tour ; sur mobile, ce bloc forme la barre fixe du bas. */
+const decision = (...parts) => `<div class="decision">${parts.join('')}</div>`;
+/** Texte au-dessus des actions ; sans texte, le bloc disparaît. */
+const consigne = (html) => `<div class="prompt">${html}</div>`;
+const summits = (won, cls = '', key = []) => `<span class="summits ${cls}" aria-label="${plural(won.length, 'sommet')}">${
+  won.map((c) => `<b${key.includes(c) ? ' class="key"' : ''}>${c}</b>`).join('')}</span>`;
+
+/** Réserve de pions d'un joueur, en petits disques de sa couleur. */
+function reserve(g, i) {
+  const n = piecesLeft(g, i);
+  return `<span class="reserve" data-seat="${g.players[i].seat}" title="${plural(n, 'pion')} en réserve">${'<i></i>'.repeat(Math.max(0, n))}</span>`;
+}
+
+const playersView = (g) => `<ol class="players">${g.players.map((p, i) => {
+  const won = summitsOf(g, i);
+  const active = g.phase === 'over' ? g.winner === i : g.current === i;
+  const threat = g.phase !== 'over' && oneAway(g, i);
+  return `<li class="player${active ? ' active' : ''}">${icon(p.seat)}
+    <span class="name"><span class="name-text" title="${esc(p.name)}">${esc(p.name)}</span><small>${kindLabel(p)}</small>${reserve(g, i)}</span>
+    ${summits(won)}
+    <small class="count${threat ? ' threat' : ''}">${threat ? 'à 1 sommet' : `${won.length}/${goalOf(g).summits}`}</small>
+  </li>`;
+}).join('')}</ol>`;
+
+/** Pourquoi l'autre somme de la paire ne passe pas. */
+function blockedReason(g, { sums: [col], blocked }, i) {
+  if (blocked === col) return 'un seul pas, le sommet est atteint';
+  if (g.claimed[blocked] !== null) return `voie ${blocked} conquise`;
+  if ((g.climbers[blocked] ?? current(g).progress[blocked]) >= HEIGHTS[blocked]) return `voie ${blocked} déjà au sommet`;
+  const full = Object.keys(choose(g, i).climbers).length >= MAX_CLIMBERS;
+  return `plus de ${full ? 'grimpeur libre' : 'pion en réserve'} pour le ${blocked}`;
+}
+
+function optionView(g, opt, i) {
+  const [a, b] = opt.sums;
+  const title = b === undefined ? `${a} <em>seulement</em>` : a === b ? `${a} <em>deux fois</em>` : `${a} <em>et</em> ${b}`;
+  const pairs = opt.pairing.map((pair) => `<span class="pair">${pair.map((d) => die(g.dice[d], 'mini')).join('')}</span>`).join('');
+  return `<li><button type="button" class="option${aiPick === i ? ' picked' : ''}${previewed === i ? ' preview' : ''}" data-i="${i}"${isAI(g) ? ' disabled' : ''}>
+    <span class="shortcut" aria-hidden="true">${i + 1}</span><span class="sums">${title}</span><span class="pairs" aria-hidden="true">${pairs}</span>
+    ${opt.blocked !== null ? `<span class="reason why">${blockedReason(g, opt, i)}</span>` : ''}
+    ${previewed === i ? '<span class="reason">Touchez encore pour valider</span>' : ''}</button></li>`;
+}
+
+/** Sommets conquis au tour précédent, rappelés au début du tour suivant. */
+function conquestView(g) {
+  if (g.rolls) return '';
+  const done = [];
+  for (let k = g.log.length - 1; k >= 0 && g.log[k].kind === 'summit'; k--) done.unshift(g.log[k]);
+  if (!done.length) return '';
+  const cols = done.map((e) => e.col);
+  return `<p class="seal">${icon(g.players[done[0].player].seat, 'small')}Sommet${cols.length > 1 ? 's' : ''} ${list(cols)} conquis</p>`;
+}
+
+/** La chute, imprimée comme un tampon : ce que les dés ont donné et ce qui est perdu. */
+function bustView(g) {
+  const cols = Object.keys(g.climbers).map(Number);
+  const lost = stepsAtRisk(g);
+  return `<section class="stamp bust"><h2>Chute</h2>
+    <p>Les dés donnent ${list(diceSums(g.dice))} : aucune voie ne s'ouvre${cols.length >= MAX_CLIMBERS ? ` aux grimpeurs posés sur ${list(cols)}` : ''}.</p>
+    <p class="loss">${lost ? `${lost} pas perdu${lost > 1 ? 's' : ''}` : 'Aucun pas perdu'}</p></section>`;
+}
+
+/** Ce que le joueur peut faire à chaque phase : les dés, les choix, et seulement les indications utiles. */
+const phaseViews = {
+  roll(g, p, ai) {
+    // sur écran compact, le journal est hors champ : le dernier événement est rappelé ici
+    const last = g.log.at(-1);
+    const recap = last && last.kind !== 'summit' ? `<p class="recap">${icon(g.players[last.player].seat, 'small')}${esc(last.text)}</p>` : '';
+    if (ai) return [consigne(conquestView(g) + recap)];
+    const call = humans(g) > 1 ? `<p class="handover">Passez l'appareil à <strong>${esc(p.name)}</strong>.</p>` : '';
+    const goal = g.turn === 1 ? `<p><small>${goalText(goalOf(g))}</small></p>` : '';
+    return [consigne(conquestView(g) + recap + call + goal), actions(button('roll', 'Lancer les dés', 'primary', busy))];
+  },
+  choose(g) {
+    return [`<ol class="options">${g.options.map((o, i) => optionView(g, o, i)).join('')}</ol>`];
+  },
+  decide(g, _, ai) {
+    const pending = pendingSummits(g);
+    // quand s'arrêter fait gagner ou conquiert un sommet, c'est l'arrêt qui prend l'encre
+    const tempt = canStop(g) && (stopWins(g) || pending.length > 0);
+    const stopLabel = sharedCells(g).length ? 'Halte interdite' : !tempt ? "S'arrêter" : stopWins(g) ? 'Gagner la partie' : `Conquérir le ${pending.join(' et le ')}`;
+    return [
+      actions(
+        button('roll', 'Relancer', tempt ? 'secondary' : 'primary', ai || busy, aiDecision === 'roll'),
+        button('stop', stopLabel, tempt ? 'primary' : 'secondary', ai || busy || !canStop(g), aiDecision === 'stop'),
+      ),
+    ];
+  },
+  bust(g, _, ai) {
+    const next = g.players[(g.current + 1) % g.players.length];
+    return [bustView(g), ai ? '' : actions(button('next', `Au tour ${esc(de(next.name))}`, 'secondary'))];
+  },
+};
+
+/** Le joueur en cours se lit sur sa carte : le tour commence directement par les dés. */
+function turnView(g) {
+  const dice = `<div class="dice${g.dice ? '' : ' idle'}">${(g.dice ?? g.lastDice ?? [5, 3, 6, 2]).map((v) => die(v)).join('')}</div>`;
+  return decision(dice, ...phaseViews[g.phase](g, current(g), isAI(g)));
+}
+
+function overView(g) {
+  const p = g.players[g.winner];
+  const won = summitsOf(g, g.winner);
+  const cols = winningColumns(g);
+  const { adjacent } = goalOf(g);
+  const run = adjacent > 0 && cols.length === adjacent && cols.every((c, i) => !i || c === cols[i - 1] + 1);
+  const how = run ? 'Trois voies voisines' : `${won.length} sommets conquis`;
+  return `<section class="stamp">
+      <h2>Victoire</h2>
+      <p class="winner">${icon(p.seat, 'large')}<span>${esc(p.name)}</span></p>
+      <p class="how">${how}</p>
+      ${summits(won, 'large', cols)}
+      <p class="meta">En ${plural(g.turn, 'manche')}.<button type="button" class="link" data-act="stats">Stats</button></p>
+    </section>
+    ${actions(button('rematch', 'Revanche', 'primary'), button('setup', 'Nouvelle partie', 'secondary'))}`;
+}
+
+/**
+ * Bilan de la partie, dans sa fenêtre : un tableau des chiffres de chacun. Chaque tour finit par un arrêt
+ * ou une chute : les pas montés sont soit assurés en s'arrêtant, soit perdus en chutant.
+ */
+function statsView(g) {
+  const cell = (n) => `<td>${n}</td>`;
+  return `<h2 id="stats-title" tabindex="-1" autofocus>Stats</h2>
+    <table class="stats-table">
+      <thead><tr><th scope="col"><span class="sr">Joueur</span></th>${['Pas', 'Pas assurés', 'Pas perdus', 'Chutes', 'Meilleure série'].map((h) => `<th scope="col">${h}</th>`).join('')}</tr></thead>
+      <tbody>${g.players.map((q, i) => `<tr${i === g.winner ? ' class="won"' : ''}>
+        <th scope="row">${icon(q.seat, 'small')}<span class="who">${esc(q.name)}</span></th>
+        ${cell(q.steps ?? 0)}${cell((q.steps ?? 0) - (q.lost ?? 0))}${cell(q.lost ?? 0)}${cell(q.busts ?? 0)}${cell(q.longest ?? 0)}</tr>`).join('')}</tbody>
+    </table>
+    <button class="action secondary">Fermer</button>`;
+}
+
+function openStats() {
+  const form = $('#stats form');
+  form.innerHTML = statsView(app.game);
+  for (const n of form.querySelectorAll('[data-icon]')) n.append(discIcon(Number(n.dataset.icon), ICON_SIZE[n.classList[1]] ?? 30));
+  $('#stats').showModal();
+}
+
+const confirmView = () => `<div class="turn"><h2>Abandonner la partie ?</h2>
+    <p class="meta">Les pions posés et les sommets conquis seront perdus.</p></div>
+  ${decision(actions(button('resume', 'Continuer', 'primary'), button('abandon', 'Abandonner', 'secondary')))}`;
+
+const check = (field, label) =>
+  `<label class="checkbox"><input type="checkbox" data-field="${field}"${app.config[field] ? ' checked' : ''} /><span>${label}</span></label>`;
+
+const journalView = (g) => `<ol class="log">${g.log.slice(-4).reverse()
+  .map((e) => `<li class="${e.kind}">${icon(g.players[e.player].seat, 'small')}${esc(e.text)}</li>`).join('')}</ol>`;
+
+// à quatre joueurs, l'objectif de la variante est celui de base : la case disparaît
+const GOAL_VARIANT = { 2: 'Variante 2 joueurs : cinq sommets, ou trois voisins', 3: 'Variante 3 joueurs : quatre sommets' };
+
+function setupView() {
+  const c = app.config;
+  const kinds = [['human', 'Humain'], ...Object.entries(LEVELS).map(([k, l]) => [`ai:${k}`, `Ordinateur ${l.label}`])];
+  const seat = (p, i) => `<li class="seat" data-i="${i}">${icon(p.seat)}
+    <input class="field" data-field="name" value="${esc(p.name)}" maxlength="18" autocomplete="off" aria-label="Nom du joueur ${SEATS[p.seat].label}" />
+    <select class="field" data-field="kind" aria-label="Qui joue le pion ${SEATS[p.seat].label}">${kinds.map(([v, l]) =>
+      `<option value="${v}"${v === (p.kind === 'human' ? 'human' : `ai:${p.level}`) ? ' selected' : ''}>${l}</option>`).join('')}</select>
+    ${c.players.length > 2 ? `<button type="button" class="remove" data-act="remove" aria-label="Retirer ${esc(p.name)}"><svg viewBox="0 0 16 16"><path d="M3 3 13 13M13 3 3 13"/></svg></button>` : ''}
+  </li>`;
+  return `<div class="turn"><h2>Nouvelle partie</h2><p class="meta">Deux à quatre joueurs, sur cet écran. ${goalText(goalOf(c))}</p></div>
+    <ol class="seats">${c.players.map(seat).join('')}</ol>
+    ${c.players.length < SEATS.length ? '<button type="button" class="link" data-act="add">Ajouter un joueur</button>' : ''}
+    <details class="variants"${c.leapfrog || c.noSharedStop || c.scaledGoal ? ' open' : ''}><summary>Variantes</summary>
+      ${check('leapfrog', 'Saute-mouton : on enjambe les pions adverses')}
+      ${check('noSharedStop', "Pas d'arrêt sur la case d'un adversaire")}
+      ${GOAL_VARIANT[c.players.length] ? check('scaledGoal', GOAL_VARIANT[c.players.length]) : ''}
+    </details>
+    ${actions(button('start', 'Commencer', 'primary'))}`;
+}
+
+/* ---------- rendu ---------- */
+
+function showBoard(g, shown) {
+  const ghost = g?.phase === 'choose' && shown !== null ? choose(g, shown).climbers : undefined;
+  renderPieces(pieces, g, ghost);
+  markColumns(svg, g, ghost ? g.options[shown].sums : []);
+}
+
+function render() {
+  const g = app.game;
+  document.body.dataset.phase = g?.phase ?? 'setup';
+  $('#btn-new-game').hidden = !g;
+  panel.innerHTML = !g ? setupView()
+    : confirming ? playersView(g) + confirmView()
+    : playersView(g) + (g.phase === 'over' ? overView(g) : turnView(g)) + (g.log.length ? journalView(g) : '');
+  for (const n of panel.querySelectorAll('[data-icon]')) n.append(discIcon(Number(n.dataset.icon), ICON_SIZE[n.classList[1]] ?? 30));
+  showBoard(g, previewed ?? aiPick);
+  scheduleAI();
+}
+
+/* ---------- actions ---------- */
+
+function commit(state) {
+  app.game = state;
+  aiPick = aiDecision = previewed = null;
+  save();
+  render();
+}
+
+function editConfig(change) {
+  change(app.config);
+  save();
+  render();
+}
+
+/** Joue un coup. Le moteur renvoie l'état inchangé quand le coup n'est pas permis : rien ne se passe alors. */
+function play(move, ...args) {
+  if (busy || confirming || !app.game) return;
+  const next = move(app.game, ...args);
+  if (next !== app.game) commit(next);
+}
+
+async function doRoll() {
+  if (busy || confirming || !app.game) return;
+  const next = roll(app.game);
+  if (next === app.game) return;
+  busy = true;
+  render(); // boutons désactivés pendant que les dés roulent
+  const box = panel.querySelector('.dice');
+  if (box && !reducedMotion.matches) {
+    box.classList.remove('idle');
+    box.classList.add('rolling');
+    for (let n = 0; n < 6; n++) {
+      for (const d of box.children) d.innerHTML = pips(1 + Math.floor(Math.random() * 6));
+      await new Promise((r) => setTimeout(r, 70));
+    }
+  }
+  busy = false;
+  commit(next);
+}
+
+const ACTIONS = {
+  roll: doRoll,
+  stop: () => play(stop),
+  next: () => play(endBust),
+  choose: (i) => play(choose, i),
+  start: () => commit(newGame(app.config.players.map((p) => ({ ...p, name: p.name.trim() || `Joueur ${SEATS[p.seat].label}` })), app.config)),
+  // la revanche inverse l'ordre de jeu
+  rematch: () => {
+    app.config.players.reverse();
+    ACTIONS.start();
+  },
+  setup: () => commit(null),
+  stats: () => app.game?.phase === 'over' && openStats(),
+  ask: () => {
+    if (!app.game || app.game.phase === 'over') return ACTIONS.setup();
+    confirming = true;
+    render();
+  },
+  resume: () => {
+    confirming = false;
+    render();
+  },
+  abandon: () => {
+    confirming = false;
+    ACTIONS.setup();
+  },
+  add: () => editConfig((c) => {
+    const seat = SEATS.findIndex((_, s) => !c.players.some((p) => p.seat === s));
+    c.players.push({ name: `Ordinateur ${seat + 1}`, seat, kind: 'ai', level: 'equilibre' });
+  }),
+  remove: (i) => editConfig((c) => c.players.splice(i, 1)),
+};
+
+/* ---------- ordinateur ---------- */
+
+const AI_WAIT = { roll: 360, choose: 400, decide: 320, bust: 760 };
+
+/** Chaque geste de l'ordinateur est d'abord montré, puis joué au passage suivant. */
+function scheduleAI() {
+  clearTimeout(aiTimer);
+  aiStep = null;
+  const g = app.game;
+  if (!g || busy || confirming || $('#rules').open || g.phase === 'over' || !isAI(g)) return;
+  const shown = (g.phase === 'choose' && aiPick !== null) || (g.phase === 'decide' && aiDecision !== null);
+  aiStep = () => {
+    aiStep = null;
+    if (g.phase === 'choose' && aiPick === null) {
+      aiPick = chooseOption(g, current(g).level);
+      render();
+    } else if (g.phase === 'decide' && aiDecision === null) {
+      aiDecision = shouldStop(g, current(g).level) ? 'stop' : 'roll';
+      render();
+    } else if (g.phase === 'choose') ACTIONS.choose(aiPick);
+    else ACTIONS[{ decide: aiDecision, bust: 'next', roll: 'roll' }[g.phase]]();
+  };
+  aiTimer = setTimeout(aiStep, shown ? 260 : AI_WAIT[g.phase]);
+}
+
+/** Un toucher sur le jeu joue tout de suite le geste en attente de l'ordinateur. */
+function hurryAI() {
+  if (!aiStep || busy) return;
+  clearTimeout(aiTimer);
+  aiStep();
+}
+
+/* ---------- événements ---------- */
+
+const choiceOf = (e) => e.target.closest?.('.option:enabled');
+const index = (node) => Number(node.closest('[data-i]')?.dataset.i);
+
+svg.addEventListener('click', hurryAI);
+panel.addEventListener('pointerdown', (e) => (touch = e.pointerType === 'touch'));
+panel.addEventListener('pointerover', (e) => !touch && choiceOf(e) && showBoard(app.game, index(choiceOf(e))));
+panel.addEventListener('pointerout', (e) => !touch && choiceOf(e) && !choiceOf(e).contains(e.relatedTarget) && showBoard(app.game, null));
+
+panel.addEventListener('click', (e) => {
+  const choix = choiceOf(e);
+  if (choix) {
+    // au toucher, pas de survol : le premier appui montre les grimpeurs, le second valide
+    const i = index(choix);
+    if (!touch || previewed === i) return ACTIONS.choose(i);
+    previewed = i;
+    return render();
+  }
+  const btn = e.target.closest('[data-act]:enabled');
+  if (btn) ACTIONS[btn.dataset.act]?.(index(btn));
+  else hurryAI();
+});
+
+panel.addEventListener('input', (e) => {
+  const { field } = e.target.dataset;
+  const player = app.config.players[index(e.target)];
+  if (field === 'name') player.name = e.target.value;
+  else if (field === 'kind') {
+    const [kind, level] = e.target.value.split(':');
+    // un nom laissé par défaut suit le type de joueur
+    if (kind !== player.kind && /^(Joueur|Ordinateur)( \d+)?$/.test(player.name.trim())) {
+      const taken = app.config.players.some((q) => q !== player && q.name === 'Ordinateur');
+      player.name = kind === 'human' ? `Joueur ${player.seat + 1}` : `Ordinateur${taken ? ` ${player.seat + 1}` : ''}`;
+      e.target.closest('.seat').querySelector('[data-field="name"]').value = player.name;
+    }
+    Object.assign(player, { kind }, level && { level });
+  } else {
+    app.config[field] = e.target.checked;
+    const other = EXCLUSIVE[field];
+    if (other && e.target.checked) {
+      app.config[other] = false;
+      panel.querySelector(`[data-field="${other}"]`).checked = false;
+    }
+  }
+  save();
+  if (field === 'scaledGoal') render(); // l'objectif affiché change
+});
+
+// raccourcis : 1 à 6 pour une paire, Entrée pour lancer, S pour s'arrêter
+document.addEventListener('keydown', (e) => {
+  const g = app.game;
+  if (!g || confirming || g.phase === 'over' || isAI(g) || e.target.closest('input, select, dialog') || e.metaKey || e.ctrlKey || e.altKey) return;
+  const key = e.key.toLowerCase();
+  const act = g.phase === 'choose' && g.options[key - 1] ? () => ACTIONS.choose(key - 1)
+    : key === 's' && g.phase === 'decide' ? ACTIONS.stop
+    : key === 'enter' && !e.target.closest('button') ? ACTIONS.roll : null;
+  if (act) {
+    e.preventDefault();
+    act();
+  }
+});
+
+// sur mobile, l'en-tête tient dans un menu, refermé dès qu'on y choisit quelque chose ou qu'on touche ailleurs
+const header = $('.header');
+const menu = $('#btn-menu');
+const openMenu = (open) => {
+  header.classList.toggle('open', open);
+  menu.setAttribute('aria-expanded', open);
+};
+menu.addEventListener('click', () => openMenu(!header.classList.contains('open')));
+document.addEventListener('click', (e) => {
+  if (e.target.closest('nav button') || !header.contains(e.target)) openMenu(false);
+});
+
+// l'ordinateur attend que l'on ait fini de lire les règles
+$('#btn-rules').addEventListener('click', () => {
+  clearTimeout(aiTimer);
+  $('#rules').showModal();
+});
+$('#rules').addEventListener('close', scheduleAI);
+$('#btn-new-game').addEventListener('click', ACTIONS.ask);
+
+// plein écran là où le navigateur le permet ; sur iPhone, passer par « Sur l'écran d'accueil »
+const fullscreen = $('#btn-fullscreen');
+fullscreen.hidden = !document.fullscreenEnabled;
+fullscreen.addEventListener('click', () =>
+  (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})); // refus du navigateur : on reste comme on est
+document.addEventListener('fullscreenchange', () => {
+  const label = document.fullscreenElement ? 'Quitter le plein écran' : 'Plein écran';
+  fullscreen.title = label;
+  fullscreen.setAttribute('aria-label', label);
+  fullscreen.querySelector('span').textContent = label;
+  fullscreen.setAttribute('aria-pressed', !!document.fullscreenElement);
+});
+
+// sur écran étroit, le plateau est recadré sur la montagne, drapeaux des voies 2 et 12 compris
+const frame = () => svg.setAttribute('viewBox', narrow.matches ? '162 72 676 794' : '6 70 988 910');
+narrow.addEventListener('change', frame);
+frame();
+try {
+  render();
+} catch {
+  // dernier filet : une partie sauvegardée que cette version ne sait plus afficher est abandonnée
+  app.game = null;
+  render();
+}
+
+// cache hors ligne (public/sw.js), en production seulement ; une fois la page chargée, on lui dit quels fichiers garder
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {}); // sans cache, le jeu marche quand même
+  addEventListener('load', () => setTimeout(async () => {
+    const sw = await navigator.serviceWorker.ready;
+    sw.active?.postMessage(performance.getEntriesByType('resource').map((r) => r.name));
+  }, 3000));
+}

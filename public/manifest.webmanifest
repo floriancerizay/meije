@@ -1,0 +1,15 @@
+{
+  "name": "Meije",
+  "short_name": "Meije",
+  "description": "Jeu de dés de prise de risque : grimpez les onze voies.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#ebe3d1",
+  "theme_color": "#ebe3d1",
+  "icons": [
+    { "src": "icone.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
