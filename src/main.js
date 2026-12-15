@@ -2,12 +2,13 @@ import './style.css';
 
 import {
   newGame, roll, choose, stop, endBust, canStop, current, sharedCells, stepsAtRisk, pendingSummits, stopWins,
-  summitsOf, piecesLeft, winningColumns, oneAway, diceSums, goalOf,
+  summitsOf, piecesLeft, winningColumns, diceSums, goalOf,
   HEIGHTS, MAX_CLIMBERS,
 } from './game.js';
 import { chooseOption, shouldStop, LEVELS } from './ai.js';
 import { buildBoard, renderPieces, markColumns, discIcon, SEATS } from './board.js';
 import { hostSession, guestSession, peerListen, peerJoin, newCode, codeFromHash, linkFor } from './online.js';
+import { cue, soundOn, setSound } from './sound.js';
 
 const STORAGE = 'meije:v4';
 const ONLINE = 'meije:en-ligne'; // partie en ligne de l'hôte : { code, tokens, game }, à part de la partie sur cet écran
@@ -112,7 +113,8 @@ const mine = (g) => g.players.findIndex((p) => p.seat === net?.seat);
 /** C'est à quelqu'un devant cet écran de jouer. */
 const myTurn = (g) => (net?.role === 'guest' ? g.current === mine(g) : current(g).kind === 'human');
 function kindLabel(p, i, g) {
-  if (p.kind === 'ai') return `ordinateur ${LEVELS[p.level].label}`;
+  // « Ordinateur 2 » dit déjà qui joue ; sous un autre nom, on le précise
+  if (p.kind === 'ai') return `${/^ordinateur\b/i.test(p.name) ? '' : 'ordinateur '}${LEVELS[p.level].label}`;
   if (!net) return 'humain';
   return (net.role === 'guest' ? i === mine(g) : p.kind === 'human') ? 'sur cet appareil' : 'à distance';
 }
@@ -143,21 +145,20 @@ function reserve(g, i) {
 const playersView = (g) => `<ol class="players">${g.players.map((p, i) => {
   const won = summitsOf(g, i);
   const active = g.phase === 'over' ? g.winner === i : g.current === i;
-  const threat = g.phase !== 'over' && oneAway(g, i);
   return `<li class="player${active ? ' active' : ''}">${icon(p.seat)}
     <span class="name"><span class="name-text" title="${esc(p.name)}">${esc(p.name)}</span><small>${kindLabel(p, i, g)}</small>${reserve(g, i)}</span>
     ${summits(won)}
-    <small class="count${threat ? ' threat' : ''}">${threat ? 'à 1 sommet' : `${won.length}/${goalOf(g).summits}`}</small>
+    <small class="count">${won.length}/${goalOf(g).summits}</small>
   </li>`;
 }).join('')}</ol>`;
 
 /** Pourquoi l'autre somme de la paire ne passe pas. */
 function blockedReason(g, { sums: [col], blocked }, i) {
-  if (blocked === col) return 'un seul pas, le sommet est atteint';
+  if (blocked === col) return 'un seul pas, sommet atteint';
   if (g.claimed[blocked] !== null) return `voie ${blocked} conquise`;
   if ((g.climbers[blocked] ?? current(g).progress[blocked]) >= HEIGHTS[blocked]) return `voie ${blocked} déjà au sommet`;
   const full = Object.keys(choose(g, i).climbers).length >= MAX_CLIMBERS;
-  return `plus de ${full ? 'grimpeur libre' : 'pion en réserve'} pour le ${blocked}`;
+  return `plus de ${full ? 'grimpeur' : 'pion'} pour le ${blocked}`;
 }
 
 function optionView(g, opt, i) {
@@ -236,30 +237,45 @@ function overView(g) {
   const { adjacent } = goalOf(g);
   const run = adjacent > 0 && cols.length === adjacent && cols.every((c, i) => !i || c === cols[i - 1] + 1);
   const how = run ? 'Trois voies voisines' : `${won.length} sommets conquis`;
-  return `<section class="stamp">
+  return decision(`<section class="stamp win">
       <h2>Victoire</h2>
       <p class="winner">${icon(p.seat, 'large')}<span>${esc(p.name)}</span></p>
       <p class="how">${how}</p>
       ${summits(won, 'large', cols)}
       <p class="meta">En ${plural(g.turn, 'manche')}.<button type="button" class="link" data-act="stats">Stats</button></p>
-    </section>
-    ${net?.role === 'guest'
-      ? `<p class="meta">L'hôte peut lancer une revanche.</p>${actions(button('setup', 'Quitter la partie', 'secondary'))}`
-      : actions(button('rematch', 'Revanche', 'primary'), button('setup', 'Nouvelle partie', 'secondary'))}`;
+    </section>`,
+  net?.role === 'guest'
+    ? `<p class="meta">L'hôte peut lancer une revanche.</p>${actions(button('setup', 'Quitter la partie', 'secondary'))}`
+    : actions(button('rematch', 'Revanche', 'primary'), button('setup', 'Nouvelle partie', 'secondary')));
 }
+
+// colonnes du bilan : intitulé, valeur du joueur i, et ce qui est le mieux (le plus grand nombre, sauf mention contraire)
+const STATS = [
+  ['Sommets', (g, i) => summitsOf(g, i).length],
+  ['Pas', (g, i) => g.players[i].steps ?? 0],
+  ['Pas assurés', (g, i) => (g.players[i].steps ?? 0) - (g.players[i].lost ?? 0)],
+  ['Pas perdus', (g, i) => g.players[i].lost ?? 0, Math.min],
+  ['Chutes', (g, i) => g.players[i].busts ?? 0, Math.min],
+  ['Meilleure série', (g, i) => g.players[i].longest ?? 0],
+];
 
 /**
  * Bilan de la partie, dans sa fenêtre : un tableau des chiffres de chacun. Chaque tour finit par un arrêt
  * ou une chute : les pas montés sont soit assurés en s'arrêtant, soit perdus en chutant.
  */
 function statsView(g) {
-  const cell = (n) => `<td>${n}</td>`;
+  // la meilleure valeur de chaque colonne est entourée, ex æquo compris ; si tous sont à égalité, aucune ne l'est
+  const columns = STATS.map(([, value, best = Math.max]) => {
+    const values = g.players.map((_, i) => value(g, i));
+    const top = new Set(values).size > 1 ? best(...values) : null;
+    return values.map((n) => (n === top ? `<td><span class="best">${n}<span class="sr"> (meilleur)</span></span></td>` : `<td>${n}</td>`));
+  });
   return `<h2 id="stats-title" tabindex="-1" autofocus>Stats</h2>
     <table class="stats-table">
-      <thead><tr><th scope="col"><span class="sr">Joueur</span></th>${['Pas', 'Pas assurés', 'Pas perdus', 'Chutes', 'Meilleure série'].map((h) => `<th scope="col">${h}</th>`).join('')}</tr></thead>
+      <thead><tr><th scope="col"><span class="sr">Joueur</span></th>${STATS.map(([h]) => `<th scope="col">${h}</th>`).join('')}</tr></thead>
       <tbody>${g.players.map((q, i) => `<tr${i === g.winner ? ' class="won"' : ''}>
         <th scope="row">${icon(q.seat, 'small')}<span class="who">${esc(q.name)}</span></th>
-        ${cell(q.steps ?? 0)}${cell((q.steps ?? 0) - (q.lost ?? 0))}${cell(q.lost ?? 0)}${cell(q.busts ?? 0)}${cell(q.longest ?? 0)}</tr>`).join('')}</tbody>
+        ${columns.map((c) => c[i]).join('')}</tr>`).join('')}</tbody>
     </table>
     <button class="action secondary">Fermer</button>`;
 }
@@ -275,19 +291,26 @@ const confirmView = () => `<div class="turn"><h2>${net ? 'Quitter la partie en l
     <p class="meta">${net ? "La partie s'arrête aussi pour l'autre joueur." : 'Les pions posés et les sommets conquis seront perdus.'}</p></div>
   ${decision(actions(button('resume', 'Continuer', 'primary'), button('abandon', net ? 'Quitter' : 'Abandonner', 'secondary')))}`;
 
-const check = (field, label) =>
-  `<label class="checkbox"><input type="checkbox" data-field="${field}"${app.config[field] ? ' checked' : ''} /><span>${label}</span></label>`;
+// chaque variante a son renvoi vers la règle, collé au texte ; un bouton dans l'étiquette ne coche pas la case
+const check = (field, label) => `<label class="checkbox"><input type="checkbox" data-field="${field}"${app.config[field] ? ' checked' : ''} />
+    <span>${label}<button type="button" class="rule-link" data-act="rule" data-rule="${field}" aria-label="Règle de la variante" title="Voir la règle"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.2"/><circle class="dot" cx="10" cy="6.1" r="1.25"/><path d="M10 9.2v5.4"/></svg></button></span>
+  </label>`;
 
 const journalView = (g) => `<ol class="log">${g.log.slice(-4).reverse()
   .map((e) => `<li class="${e.kind}">${icon(g.players[e.player].seat, 'small')}${esc(e.text)}</li>`).join('')}</ol>`;
 
 // à quatre joueurs, l'objectif de la variante est celui de base : la case disparaît
-const GOAL_VARIANT = { 2: 'Variante 2 joueurs : cinq sommets, ou trois voisins', 3: 'Variante 3 joueurs : quatre sommets' };
+// partie longue, à deux ou trois joueurs seulement ; l'objectif qu'elle fixe s'affiche en tête de l'écran
+const LONG_GAME = new Set([2, 3]);
+
+/** Première couleur que personne n'a prise. */
+const freeSeat = (players) => SEATS.findIndex((_, s) => !players.some((p) => p.seat === s));
 
 function setupView() {
   const c = app.config;
-  const kinds = [['human', 'Humain'], ['remote', 'En ligne'], ...Object.entries(LEVELS).map(([k, l]) => [`ai:${k}`, `Ordinateur ${l.label}`])];
+  const levels = Object.entries(LEVELS).map(([k, l]) => [`ai:${k}`, l.label[0].toUpperCase() + l.label.slice(1)]);
   const kindOf = (p) => (p.kind === 'ai' ? `ai:${p.level}` : p.kind);
+  const choices = (p, kinds) => kinds.map(([v, l]) => `<option value="${v}"${v === kindOf(p) ? ' selected' : ''}>${l}</option>`).join('');
   const online = c.players.some((p) => p.kind === 'remote');
   const remove = (p) => `<button type="button" class="remove" data-act="remove" aria-label="Retirer ${esc(p.name)}"><svg viewBox="0 0 16 16"><path d="M3 3 13 13M13 3 3 13"/></svg></button>`;
   const seat = (p, i) => `<li class="seat" data-i="${i}">${icon(p.seat)}
@@ -295,18 +318,23 @@ function setupView() {
       // une place en ligne : l'invité choisira son nom en ouvrant le lien
       ? `<span class="field static">${GUEST_NAME}</span>`
       : `<input class="field" data-field="name" value="${esc(p.name)}" maxlength="18" autocomplete="off" aria-label="Nom du joueur ${SEATS[p.seat].label}" />`}
-    <select class="field" data-field="kind" aria-label="Qui joue le pion ${SEATS[p.seat].label}">${kinds.map(([v, l]) =>
-      `<option value="${v}"${v === kindOf(p) ? ' selected' : ''}>${l}</option>`).join('')}</select>
+    <select class="field" data-field="kind" aria-label="Qui joue le pion ${SEATS[p.seat].label}">${choices(p, [['human', 'Humain'], ['remote', 'En ligne']])}
+      <optgroup label="Ordinateur">${choices(p, levels)}</optgroup></select>
     ${c.players.length > 2 ? remove(p) : ''}
   </li>`;
+  // une place vide, à la couleur du prochain pion
+  const add = `<button type="button" class="add" data-act="add" data-seat="${freeSeat(c.players)}">
+    <svg viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="12.5"/><path d="M15 9.5v11M9.5 15h11"/></svg><span>Ajouter un joueur</span></button>`;
   return `<div class="turn"><h2>Nouvelle partie</h2>
       <p class="meta">${online ? 'Les places en ligne se rejoignent par un lien, que vous enverrez.' : 'Deux à quatre joueurs, sur cet écran ou en ligne.'} ${goalText(goalOf(c))}</p></div>
-    <ol class="seats">${c.players.map(seat).join('')}</ol>
-    ${c.players.length < SEATS.length ? '<button type="button" class="link" data-act="add">Ajouter un joueur</button>' : ''}
+    <div class="seating">
+      <ol class="seats">${c.players.map(seat).join('')}</ol>
+      ${c.players.length < SEATS.length ? add : ''}
+    </div>
     <fieldset class="variants"><legend>Variantes</legend>
-      ${check('leapfrog', 'Saute-mouton : on enjambe les pions adverses')}
-      ${check('noSharedStop', "Pas d'arrêt sur la case d'un adversaire")}
-      ${GOAL_VARIANT[c.players.length] ? check('scaledGoal', GOAL_VARIANT[c.players.length]) : ''}
+      ${check('leapfrog', 'Saute-mouton')}
+      ${check('noSharedStop', "Pas de halte partagée")}
+      ${LONG_GAME.has(c.players.length) ? check('scaledGoal', 'Partie longue') : ''}
     </fieldset>
     ${actions(online ? button('host', 'Créer la partie', 'primary') : button('start', 'Commencer', 'primary'))}`;
 }
@@ -405,7 +433,18 @@ function render() {
 
 /* ---------- actions ---------- */
 
+/** Le son de ce qui vient d'arriver, en comparant la partie avant et après. */
+function announce(prev, next) {
+  if (!prev || !next || prev.phase === 'over') return;
+  const claimed = (g) => Object.values(g.claimed).filter((p) => p !== null).length;
+  const name = next.phase === 'over' ? 'win'
+    : next.phase === 'bust' && prev.phase !== 'bust' ? 'bust'
+    : claimed(next) > claimed(prev) ? 'summit' : null;
+  if (name) cue(name, myTurn(prev));
+}
+
 function commit(state) {
+  announce(app.game, state);
   app.game = state;
   aiPick = aiDecision = previewed = null;
   save();
@@ -445,6 +484,7 @@ async function doRoll() {
   if (next === app.game) return;
   busy = true;
   render(); // boutons désactivés pendant que les dés roulent
+  cue('roll', myTurn(app.game));
   if (net?.role === 'host') net.session.send({ type: 'rolling' }); // les dés roulent aussi chez l'invité
   let frames = 6;
   await shakeDice(() => frames-- > 0);
@@ -460,14 +500,27 @@ const local = (act, run) => (i) => {
   net.session.send({ type: 'move', act, ...(Number.isInteger(i) && { i }) });
 };
 
+/** Premier nom libre pour un ordinateur : « Ordinateur », puis « Ordinateur 2 », « Ordinateur 3 »… */
+function aiName(others) {
+  const taken = new Set(others.map((p) => p.name.trim()));
+  let name = 'Ordinateur';
+  for (let n = 2; taken.has(name); n++) name = `Ordinateur ${n}`;
+  return name;
+}
+
 /**
- * Joueur tel qu'il entre en partie. En ligne, une place que personne n'a prise (ou que l'hôte a confiée à
+ * Joueurs tels qu'ils entrent en partie. En ligne, une place que personne n'a prise (ou que l'hôte a confiée à
  * l'ordinateur) est jouée par l'ordinateur.
  */
-function seated(p) {
-  const name = p.name.trim() || `Joueur ${SEATS[p.seat].label}`;
-  if (p.kind !== 'remote' || (net?.role === 'host' && net.tokens[p.seat])) return { ...p, name };
-  return { ...p, kind: 'ai', level: 'equilibre', name: p.name === GUEST_NAME ? `Ordinateur ${p.seat + 1}` : name };
+function seated(players) {
+  const out = players.map((p) => ({ ...p, name: p.name.trim() || `Joueur ${SEATS[p.seat].label}` }));
+  // dans l'ordre des couleurs : la revanche, qui inverse l'ordre de jeu, garde les mêmes noms
+  for (const p of [...out].sort((a, b) => a.seat - b.seat)) {
+    if (p.kind !== 'remote' || (net?.role === 'host' && net.tokens[p.seat])) continue;
+    if (p.name === GUEST_NAME) p.name = aiName(out);
+    Object.assign(p, { kind: 'ai', level: 'equilibre' });
+  }
+  return out;
 }
 
 const ACTIONS = {
@@ -477,7 +530,7 @@ const ACTIONS = {
   choose: local('choose', (i) => play(choose, i)),
   start: () => {
     if (net?.role === 'guest' || (net?.role === 'host' && !net.session.count)) return;
-    commit(newGame(app.config.players.map(seated), app.config));
+    commit(newGame(seated(app.config.players), app.config));
   },
   // la revanche inverse l'ordre de jeu ; en ligne, c'est l'hôte qui la lance
   rematch: () => {
@@ -501,8 +554,7 @@ const ACTIONS = {
     ACTIONS.setup();
   },
   add: () => editConfig((c) => {
-    const seat = SEATS.findIndex((_, s) => !c.players.some((p) => p.seat === s));
-    c.players.push({ name: `Ordinateur ${seat + 1}`, seat, kind: 'ai', level: 'equilibre' });
+    c.players.push({ name: aiName(c.players), seat: freeSeat(c.players), kind: 'ai', level: 'equilibre' });
   }),
   remove: (i) => editConfig((c) => c.players.splice(i, 1)),
   host: () => startHosting({ code: newCode(), tokens: {}, game: null }),
@@ -525,6 +577,7 @@ const ACTIONS = {
       panel.querySelector('.share input')?.select(); // copie refusée : le lien est sélectionné, prêt à copier à la main
     }
   },
+  rule: (_, btn) => openRules(btn.dataset.rule),
   share: () => navigator.share?.({ title: 'Meije', text: 'Une partie de Meije ?', url: linkFor(net.code) }).catch(() => {}),
 };
 
@@ -590,6 +643,7 @@ function joinGame(code, name) {
       } else if (msg.type === 'rolling') remoteRoll();
       else if (msg.type === 'state' && validGame(msg.game) && mine(msg.game) >= 0) {
         busy = false;
+        announce(app.game, msg.game);
         app.game = msg.game;
         aiPick = msg.ui.aiPick !== null && msg.game.options[msg.ui.aiPick] ? msg.ui.aiPick : null;
         aiDecision = msg.ui.aiDecision;
@@ -607,6 +661,7 @@ async function remoteRoll() {
   if (busy) return;
   busy = true;
   render();
+  if (app.game) cue('roll', myTurn(app.game));
   const until = Date.now() + 3000; // sans nouvelles de l'hôte, les dés s'arrêtent quand même
   await shakeDice(() => busy && Date.now() < until);
   if (busy) {
@@ -702,8 +757,7 @@ panel.addEventListener('input', (e) => {
     const wasRemote = player.kind === 'remote';
     if (kind === 'remote') player.name = GUEST_NAME;
     else if (kind !== player.kind && (wasRemote || /^(Joueur|Ordinateur)( \d+)?$/.test(player.name.trim()))) {
-      const taken = app.config.players.some((q) => q !== player && q.name === 'Ordinateur');
-      player.name = kind === 'human' ? `Joueur ${player.seat + 1}` : `Ordinateur${taken ? ` ${player.seat + 1}` : ''}`;
+      player.name = kind === 'human' ? `Joueur ${player.seat + 1}` : aiName(app.config.players.filter((q) => q !== player));
       const name = e.target.closest('.seat').querySelector('[data-field="name"]');
       if (name) name.value = player.name;
     }
@@ -752,13 +806,35 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('nav button') || !header.contains(e.target)) openMenu(false);
 });
 
-// l'ordinateur attend que l'on ait fini de lire les règles
-$('#btn-rules').addEventListener('click', () => {
+/** Ouvre les règles ; depuis une variante, sur sa règle, mise en évidence. L'ordinateur attend que l'on ait fini. */
+function openRules(variant) {
   clearTimeout(aiTimer);
-  $('#rules').showModal();
-});
+  const dialog = $('#rules');
+  for (const li of dialog.querySelectorAll('.focus')) li.classList.remove('focus');
+  dialog.showModal();
+  const target = variant && dialog.querySelector(`#rule-${variant}`);
+  if (target) {
+    target.classList.add('focus');
+    target.scrollIntoView({ block: 'center' });
+  } else dialog.scrollTop = 0;
+}
+$('#btn-rules').addEventListener('click', () => openRules());
 $('#rules').addEventListener('close', scheduleAI);
 $('#btn-new-game').addEventListener('click', ACTIONS.ask);
+
+const sound = $('#btn-sound');
+function showSound() {
+  const label = soundOn() ? 'Couper le son' : 'Activer le son';
+  sound.title = label;
+  sound.setAttribute('aria-label', label);
+  sound.querySelector('span').textContent = label;
+  sound.classList.toggle('muted', !soundOn());
+}
+sound.addEventListener('click', () => {
+  setSound(!soundOn());
+  showSound();
+});
+showSound();
 
 // plein écran là où le navigateur le permet ; sur iPhone, passer par « Sur l'écran d'accueil »
 const fullscreen = $('#btn-fullscreen');
@@ -774,7 +850,7 @@ document.addEventListener('fullscreenchange', () => {
 });
 
 // sur écran étroit, le plateau est recadré sur la montagne, drapeaux des voies 2 et 12 compris
-const frame = () => svg.setAttribute('viewBox', narrow.matches ? '162 72 676 794' : '6 70 988 910');
+const frame = () => svg.setAttribute('viewBox', narrow.matches ? '162 58 676 808' : '6 70 988 910');
 narrow.addEventListener('change', frame);
 frame();
 /** Un lien de partie ouvre l'écran pour rejoindre ; l'invité qui revient après un rechargement est reconnecté. */

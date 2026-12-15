@@ -5,7 +5,8 @@
   --cloth-light: #efe8d7;
   --ink: #2459b3;
   --ink-dark: #1a3f84;
-  --carmine: #a8203a; /* seconde encre, réservée à la chute ; distincte du rouge du premier joueur */
+  --carmine: #a8203a; /* seconde encre, réservée à la chute et aux records du bilan ; distincte du rouge du premier joueur */
+  --fir: #17694f; /* troisième encre, réservée à la victoire ; plus bleutée que le vert du deuxième joueur */
   --wood: #dcc095;
   --climber: #d2ad74;
   --climber-side: #8f6a37;
@@ -76,7 +77,8 @@ button:disabled { cursor: default; }
 .icon:hover { background: var(--tint); }
 .icon[aria-pressed='true'] { background: var(--ink); color: var(--cloth-light); }
 .icon[aria-pressed='true']:hover { background: var(--ink-dark); }
-.icon span, #btn-menu { display: none; }
+.icon span, #btn-menu, #btn-sound .mute, #btn-sound.muted .waves { display: none; }
+#btn-sound.muted .mute { display: inline; }
 :is(.icon, .header .link) svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .mobile-title { display: none; margin: 0; font-weight: 900; font-size: 1.9rem; line-height: 1; color: var(--ink); }
 
@@ -85,10 +87,11 @@ button:disabled { cursor: default; }
   flex-direction: column;
   gap: 18px;
   min-height: 0;
-  overflow-y: auto;
-  padding-bottom: 32px;
+  overflow: hidden auto; /* le tampon de la chute, posé de biais, dépasse un peu sur les côtés */
+  padding-bottom: 24px;
   scrollbar-width: thin;
 }
+#panel > * { flex: none; }
 /* sans spécificité : chaque classe du panneau peut fixer sa propre taille */
 :where(#panel) p { margin: 0; font-size: 1.05rem; }
 :where(#panel) small { font-size: 0.92rem; color: var(--ink); }
@@ -255,7 +258,6 @@ circle.trace { fill: none; stroke: var(--ink); stroke-width: 2.6; stroke-dasharr
   font-size: 0.8rem;
 }
 .count { color: var(--ink); font-weight: 800; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
-.count.threat { font-weight: 900; white-space: nowrap; }
 
 /* ---------- tour ---------- */
 
@@ -280,6 +282,29 @@ circle.trace { fill: none; stroke: var(--ink); stroke-width: 2.6; stroke-dasharr
 .prompt:empty { display: none; }
 @media (min-width: 821px) and (min-height: 501px), (min-width: 821px) and (orientation: portrait) {
   .players + .decision { padding-top: 18px; background: var(--rule); }
+  /* à trois ou quatre joueurs, la réserve passe à côté du niveau, et la carte tient sur deux lignes */
+  .players:has(> :nth-child(3)) { gap: 4px; }
+  .players:has(> :nth-child(3)) .player { padding-block: 5px; }
+  .players:has(> :nth-child(3)) .name { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 10px; }
+  .players:has(> :nth-child(3)) .name-text { grid-column: 1 / -1; }
+  .players:has(> :nth-child(3)) .reserve { margin-top: 0; }
+  /* avec un seul grimpeur libre, il peut y avoir six choix : ils se resserrent, et le journal leur laisse la place */
+  .options:has(> :nth-child(4)) { gap: 6px; }
+  .options:has(> :nth-child(4)) .option { min-height: 48px; padding-block: 5px; }
+  #panel > .decision:has(.options > :nth-child(5)) ~ .log { display: none; }
+}
+/* fenêtre basse, comme un navigateur sur un portable */
+@media (min-width: 821px) and (min-height: 501px) and (max-height: 720px) {
+  #panel, .decision { gap: 12px; }
+  #panel { padding-bottom: 12px; }
+  .players + .decision { padding-top: 14px; }
+  .dice .die { --size: 46px; }
+  .decision:has(.options > :nth-child(5)) .dice .die { --size: 40px; }
+  .options:has(> :nth-child(5)) { gap: 4px; }
+  .options:has(> :nth-child(5)) .option { min-height: 42px; padding-block: 2px; }
+  .options:has(> :nth-child(5)) .shortcut { width: 22px; height: 22px; font-size: 0.78rem; }
+  .options:has(> :nth-child(5)) .sums { font-size: 1.3rem; }
+  .options:has(> :nth-child(5)) .reason { font-size: 0.8rem; line-height: 1.15; }
 }
 .handover { font-size: 1.3rem; font-weight: 800; line-height: 1.25; }
 .handover strong { font-weight: 900; color: var(--ink); }
@@ -322,6 +347,11 @@ circle.trace { fill: none; stroke: var(--ink); stroke-width: 2.6; stroke-dasharr
 .summits.large b { min-width: 38px; height: 38px; font-size: 1.05rem; }
 .summits.large b:not(.key) { background: none; color: var(--ink); box-shadow: inset 0 0 0 2.5px var(--ink); }
 
+/* la victoire s'imprime à l'encre sapin : cadre, trame, texte et sommets */
+.stamp.win { --ink: var(--fir); --tint: radial-gradient(circle, rgb(23 105 79 / 0.3) 0.85px, transparent 1.2px) 0 0 / 5px 5px; color: var(--ink); }
+.stamp.win .link { text-decoration-color: rgb(23 105 79 / 0.4); }
+.stamp.win .link:hover { text-decoration-color: var(--ink); }
+
 /* la chute : même cartouche, plus court, posé de biais comme un coup de tampon pressé */
 /* la chute s'imprime à l'encre carmin : cadre, trame et texte */
 .stamp.bust { --ink: var(--carmine); --tint: radial-gradient(circle, rgb(168 32 58 / 0.3) 0.85px, transparent 1.2px) 0 0 / 5px 5px; }
@@ -329,12 +359,18 @@ circle.trace { fill: none; stroke: var(--ink); stroke-width: 2.6; stroke-dasharr
 .stamp.bust h2 { font-size: clamp(2rem, 2.8vw, 2.6rem); }
 .loss { font-weight: 900; font-size: 1.3rem; color: var(--ink); font-variant-numeric: tabular-nums; }
 
+@media (min-width: 821px) and (min-height: 501px) and (max-height: 720px) {
+  .stamp.win { gap: 5px; padding: 14px 22px; }
+  .stamp.win h2 { font-size: 2.2rem; }
+  .stamp.win ~ .actions .action { min-height: 54px; }
+}
+
 @keyframes stamp-in { from { transform: scale(1.14); opacity: 0; } 60% { transform: scale(0.985); opacity: 1; } }
 @keyframes stamp-in-tilted { from { transform: rotate(-4deg) scale(1.16); opacity: 0; } 60% { transform: rotate(-1deg) scale(0.985); opacity: 1; } }
 
 /* ---------- dés en bois ---------- */
 
-.dice { display: flex; gap: 14px; padding: 4px 0; }
+.dice { display: flex; justify-content: center; gap: 14px; padding: 4px 0; }
 
 .die {
   --size: 58px;
@@ -397,7 +433,10 @@ circle.trace { fill: none; stroke: var(--ink); stroke-width: 2.6; stroke-dasharr
 .sums em { font-style: normal; font-weight: 800; font-size: 1rem; padding: 0 2px; }
 .pairs { display: flex; gap: 12px; }
 .pair { display: flex; gap: 3px; }
-.reason { grid-column: 2 / -1; font-size: 0.88rem; }
+.reason { grid-column: 2; font-size: 0.88rem; }
+/* le numéro et les dés restent à mi-hauteur quand une raison s'ajoute sous la somme */
+.option :is(.shortcut, .pairs) { grid-row: 1 / span 3; }
+.option .pairs { grid-column: 3; }
 .recap { display: none; align-items: center; gap: 8px; font-size: 0.92rem; font-weight: 800; }
 
 /* ---------- actions ---------- */
@@ -420,13 +459,17 @@ circle.trace { fill: none; stroke: var(--ink); stroke-width: 2.6; stroke-dasharr
 /* ---------- journal ---------- */
 
 .log { gap: 6px; padding-top: 14px; font-size: 0.92rem; background: var(--rule); }
+/* le journal prend la place qui reste : les lignes en trop passent dans une colonne voisine, hors champ */
+#panel > .log { display: flex; flex: 0 1 auto; flex-flow: column wrap; min-height: 0; padding-top: 8px; overflow: hidden; }
+#panel > .log::before { content: ''; width: 100%; } /* sans elle, la première ligne resterait, coupée, faute de place */
+#panel > .log li { width: 100%; }
 .log li { display: flex; align-items: center; gap: 8px; }
 .log li:first-child { font-weight: 900; }
 .log :is(.summit, .win) { font-weight: 900; color: var(--ink); }
 
 /* ---------- nouvelle partie ---------- */
 
-.seats { gap: 10px; }
+.seating, .seats { display: grid; gap: 10px; }
 .seat { display: grid; grid-template-columns: 34px minmax(0, 0.9fr) minmax(0, 1.3fr) 36px; align-items: center; gap: 10px; }
 
 .field {
@@ -442,6 +485,15 @@ select.field { appearance: none; padding-right: 34px; font-size: 0.95rem; backgr
 .remove { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 2px solid transparent; border-radius: 50%; background: none; }
 .remove:hover { border-color: var(--ink); }
 .remove svg { width: 14px; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; }
+
+/* la place suivante, encore vide : le contour de son pion, puis un cadre aligné sur ceux des joueurs */
+.add { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 10px; margin-right: 46px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--ink); text-align: left; }
+.add svg { width: 30px; height: 30px; fill: none; stroke: var(--seat); stroke-width: 2.6; stroke-linecap: round; transition: transform 0.2s var(--ease-out); }
+.add circle { stroke-width: 2; stroke-dasharray: 3.6 4.254; }
+.add span { display: flex; align-items: center; min-height: 46px; padding: 8px 12px; border: 2px dashed rgb(36 89 179 / 0.55); border-radius: 10px; }
+.add:is(:hover, :focus-visible) span { border-color: var(--ink); background: var(--tint); }
+.add:is(:hover, :focus-visible) svg { transform: rotate(90deg); }
+.add:active { transform: translateY(1px); }
 
 /* une place en ligne : un cadre en pointillé, l'invité y mettra son nom */
 .field.static { display: flex; align-items: center; min-width: 0; overflow: hidden; border-style: dashed; background: none; color: var(--ink); white-space: nowrap; text-overflow: ellipsis; }
@@ -477,6 +529,12 @@ select.field { appearance: none; padding-right: 34px; font-size: 0.95rem; backgr
   background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5 6.8 11.5 12.5 4.5' fill='none' stroke='%23efe8d7' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 16px no-repeat;
 }
 
+/* renvoi vers la règle : un « i » cerclé, à l'encre, sur une cible assez grande pour le doigt */
+.rule-link { display: inline-grid; place-items: center; width: 36px; height: 36px; margin: -9px -6px -9px 0; padding: 0; vertical-align: middle; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
+.rule-link svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.rule-link .dot { fill: currentColor; stroke: none; }
+.rule-link:hover { background: var(--tint); }
+
 /* ---------- règles ---------- */
 
 dialog {
@@ -497,15 +555,17 @@ dialog :is(p, ol, ul) { margin: 0; max-width: 62ch; }
 dialog :is(ol, ul) { display: grid; gap: 8px; padding-left: 1.3em; }
 dialog strong { font-weight: 900; color: var(--ink); }
 dialog .note { font-size: 0.92rem; }
+/* la règle ouverte depuis sa variante */
+dialog li.focus { margin: -4px -8px; padding: 4px 8px; border-radius: 8px; background: var(--tint); }
 dialog .action { justify-self: start; min-height: 50px; font-size: 1.1rem; }
 
 /* ---------- stats de fin de partie ----------
-   Un tableau imprimé : filets pointillés comme ceux du panneau, chiffres alignés,
+   Un tableau imprimé : filets pointillés comme ceux du panneau, chiffres centrés,
    la ligne du vainqueur à l'encre pleine. */
 
-#stats { width: min(600px, calc(100vw - 32px)); }
+#stats { width: min(660px, calc(100vw - 32px)); }
 .stats-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.stats-table :is(th, td) { padding: 10px 0 9px 14px; text-align: right; white-space: nowrap; }
+.stats-table :is(th, td) { min-width: 58px; padding: 10px 7px 9px; text-align: center; white-space: nowrap; }
 /* intitulés sur deux lignes au plus, calés en bas au-dessus des chiffres */
 .stats-table thead th { padding-top: 0; font-size: 0.85rem; font-weight: 800; line-height: 1.15; white-space: normal; vertical-align: bottom; }
 .stats-table tbody tr { background: var(--rule); }
@@ -516,17 +576,21 @@ dialog .action { justify-self: start; min-height: 50px; font-size: 1.1rem; }
 .stats-table .who { display: inline-block; max-width: calc(100% - 26px); overflow: hidden; text-overflow: ellipsis; font-weight: 900; color: var(--ink); }
 .stats-table td { font-size: 1.15rem; font-weight: 900; }
 .stats-table .won td { color: var(--ink); }
-/* téléphone : cinq colonnes ne laissent pas de place aux noms ; le pion suffit à dire qui est qui
+/* la meilleure valeur, entourée au crayon rouge ; le trait déborde sans décaler les chiffres */
+.stats-table .best { position: relative; display: inline-block; }
+.stats-table .best::before { content: ''; position: absolute; top: 50%; left: 50%; width: calc(100% + 15px); min-width: 30px; height: 30px; border: 2.5px solid var(--carmine); border-radius: 52% 48% 46% 54% / 55% 47% 53% 45%; transform: translate(-50%, -50%) rotate(-5deg); }
+/* téléphone : six colonnes ne laissent pas de place aux noms ; le pion suffit à dire qui est qui
    (le nom reste pour les lecteurs d'écran) */
 @media (max-width: 480px) {
-  #stats { padding: 22px 18px 20px; }
-  .stats-table :is(th, td) { padding-left: 8px; }
-  .stats-table thead th { font-size: 0.78rem; }
-  .stats-table th:first-child { width: 26px; max-width: none; }
-  .stats-table :is(td, thead th:not(:first-child)) { width: 20%; }
+  #stats { padding: 22px 16px 20px; }
+  .stats-table :is(th, td) { min-width: 34px; padding-inline: 2px; }
+  .stats-table thead th { font-size: min(0.7rem, 3vw); }
+  .stats-table th:first-child { width: 24px; min-width: 0; max-width: none; }
+  .stats-table :is(td, thead th:not(:first-child)) { width: 16.6%; }
   .stats-table .token { margin-right: 0; }
   .stats-table .who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .stats-table td { font-size: 1.05rem; }
+  .stats-table .best::before { width: calc(100% + 11px); min-width: 27px; height: 27px; }
 }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -543,6 +607,8 @@ dialog .action { justify-self: start; min-height: 50px; font-size: 1.1rem; }
   .header { grid-area: 1 / 2; position: relative; z-index: 5; justify-content: space-between; gap: 12px; padding-top: 8px; }
   [data-phase='setup'] .header { grid-column: 1 / -1; }
   [data-phase='setup'] .mobile-title { display: block; font-size: 1.6rem; }
+  /* avant la partie (réglages, salle d'attente, invitation), le plateau vide ne ferait que repousser le formulaire */
+  [data-phase='setup'] #board { display: none; }
   #btn-menu { display: inline-grid; width: 44px; height: 44px; }
   .header.open #btn-menu { background: var(--tint); }
 
@@ -613,12 +679,12 @@ dialog .action { justify-self: start; min-height: 50px; font-size: 1.1rem; }
   .reserve i { width: 5px; height: 5px; box-shadow: 0 1px 0 var(--seat-side); }
 
   /* pendant le choix, chaque paire répète ses dés : le reste du tour s'efface */
-  [data-phase='choose'] .dice, .log { display: none; } /* le journal tient en une ligne : .recap */
+  [data-phase='choose'] .dice, #panel > .log { display: none; } /* le journal tient en une ligne : .recap */
   .options { gap: 6px; }
-  .option { min-height: 48px; padding: 6px 10px; column-gap: 10px; }
+  .option { min-height: 48px; padding: 3px 10px; column-gap: 10px; }
   .sums { font-size: 1.35rem; }
   .reason { font-size: 0.8rem; line-height: 1.2; }
-  .reason.why { display: none; } /* pas la place : la raison du blocage reste pour les grands écrans */
+  .preview .why { display: none; } /* une seule ligne sous la paire : l'invitation à valider remplace la raison */
   .recap { display: flex; }
   .option .die.mini { --size: 18px; }
   .pairs { gap: 8px; }
@@ -626,16 +692,23 @@ dialog .action { justify-self: start; min-height: 50px; font-size: 1.1rem; }
   .seat { grid-template-columns: 30px minmax(0, 1fr) 44px; }
   .seat select { grid-column: 2; }
   .seat .remove { grid-area: 1 / 3; width: 44px; height: 44px; }
+  .add { grid-template-columns: 30px minmax(0, 1fr); margin-right: 54px; }
 }
 
 /* ---------- téléphone couché ----------
    Le plateau occupe toute la hauteur à gauche ; joueurs, dés et actions se rangent à sa droite. */
 
 @media (orientation: landscape) and (max-height: 500px) {
-  .table { --board: calc(100dvh * 676 / 794); gap: 6px 8px; padding: 0 max(12px, env(safe-area-inset-right)) 12px calc(var(--board) + 12px + env(safe-area-inset-left)); }
+  .table { --board: calc(100dvh * 676 / 808); gap: 6px 8px; padding: 0 max(12px, env(safe-area-inset-right)) 12px calc(var(--board) + 12px + env(safe-area-inset-left)); }
   #board { position: fixed; top: 0; left: env(safe-area-inset-left); width: var(--board); height: 100dvh; margin: 0; }
   .decision { position: static; margin: 0; padding: 12px 0 0; background: var(--rule); box-shadow: none; }
   .stamp { padding: 10px 14px; }
+  [data-phase='setup'] .table { padding-left: max(12px, env(safe-area-inset-left)); }
+  /* sans plateau, la largeur suffit pour un joueur par ligne, comme sur ordinateur */
+  .seat { grid-template-columns: 34px minmax(0, 0.9fr) minmax(0, 1.3fr) 44px; }
+  .seat select { grid-column: auto; }
+  .seat .remove { grid-area: auto; }
+  .add { grid-template-columns: 34px minmax(0, 1fr); }
 }
 
 @media (prefers-reduced-motion: reduce) {

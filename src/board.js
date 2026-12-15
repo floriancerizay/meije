@@ -122,16 +122,16 @@ function disc(seat, r = CELL_R + 2) {
 }
 
 /**
- * Drapeau imprimé à l'encre, planté derrière le pion d'un sommet conquis, avec en réserve le signe gravé
+ * Drapeau imprimé à l'encre, planté derrière le centre du pion d'un sommet conquis, avec en réserve le signe gravé
  * sur le pion : le signe dit à qui est le sommet sans compter sur la seule couleur. Il flotte vers l'extérieur de la montagne,
  * où le sommet voisin est plus bas, et reste sous le bord du plateau au sommet du 7.
  */
 const flag = (seat, col) => el('g', { class: 'flag', filter: 'url(#screenprint)', 'data-seat': seat },
-  el('g', { transform: `scale(${col < 7 ? -1 : 1} 1) translate(9 0)` },
-    el('line', { x1: 0, y1: -2, x2: 0, y2: -44 }),
-    el('circle', { cy: -45, r: 2.2, class: 'knob' }),
-    el('path', { d: 'M1 -43 C10 -46 21 -40 34 -43 L34 -22 C21 -19 10 -25 1 -22 Z', class: 'cloth' }),
-    el('path', { d: SEATS[seat].mark, class: 'mark', transform: 'translate(17.5 -32.5) scale(0.82)' })));
+  el('g', { transform: `scale(${col < 7 ? -1 : 1} 1)` },
+    el('line', { x1: 0, y1: -2, x2: 0, y2: -52 }),
+    el('circle', { cy: -53, r: 2.2, class: 'knob' }),
+    el('path', { d: 'M1 -51 C10 -54 21 -48 34 -51 L34 -30 C21 -27 10 -33 1 -30 Z', class: 'cloth' }),
+    el('path', { d: SEATS[seat].mark, class: 'mark', transform: 'translate(17.5 -40.5) scale(0.82)' })));
 
 /** Pion seul, pour le panneau. */
 export const discIcon = (seat, size) =>

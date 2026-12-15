@@ -172,12 +172,6 @@ export function winningColumns(s) {
   return start ? run(start) : won;
 }
 
-/** Un sommet de plus suffirait à ce joueur pour gagner. */
-export function oneAway(s, player) {
-  const goal = goalOf(s);
-  return !hasWon(s.claimed, player, goal) && COLUMNS.some((c) => s.claimed[c] === null && hasWon({ ...s.claimed, [c]: player }, player, goal));
-}
-
 /* ---------- état du tour ---------- */
 
 /** Voies où un grimpeur partage la case d'un pion adverse, quand la variante interdit d'y faire halte. */
