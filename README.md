@@ -9,6 +9,7 @@ npm install
 npm run dev      # dev server
 npm test         # rules, computer players, online protocol
 npm run build    # static site in dist/
+npm run toile    # re-render the board textures after editing src/toile.svg (needs Chrome, see CHROME in scripts/toile.mjs)
 ```
 
 To test online play without the public broker, run a local PeerJS server and point a build at it:

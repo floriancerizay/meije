@@ -65,9 +65,9 @@ const knock = (c, to, at, freq, level) => note(c, to, at, freq, 0.05, level, fre
 const SOUNDS = {
   // les dés s'entrechoquent le temps de rouler, puis se posent
   roll(c, to, t) {
-    for (let i = 0; i < 8; i++) knock(c, to, t + i * 0.05 + Math.random() * 0.025, 700 + Math.random() * 700, 0.1 + Math.random() * 0.12);
-    knock(c, to, t + 0.44, 420, 0.3);
-    knock(c, to, t + 0.49, 340, 0.22);
+    for (let i = 0; i < 6; i++) knock(c, to, t + i * 0.05 + Math.random() * 0.025, 700 + Math.random() * 700, 0.1 + Math.random() * 0.12);
+    knock(c, to, t + 0.34, 420, 0.3);
+    knock(c, to, t + 0.39, 340, 0.22);
   },
   // trois marches dégringolées
   bust(c, to, t) {

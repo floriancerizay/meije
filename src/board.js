@@ -1,12 +1,7 @@
 // Plateau : la toile sérigraphiée (fixe) et les pions en bois (animés).
 
 import { COLUMNS, HEIGHTS, winningColumns } from './game.js';
-import toile from './toile.svg?raw';
-
-// Dessin de la toile : seuls les tracés des calques de toile.svg servent, leur style est celui du jeu.
-const dessin = new DOMParser().parseFromString(toile, 'image/svg+xml');
-const traces = (calque) => [...dessin.querySelectorAll(`#${calque} path`)].map((p) => p.getAttribute('d'));
-const [OUTLINE] = traces('contour');
+import toile from './toile.webp'; // imprimée d'avance par scripts/toile.mjs, d'après toile.svg
 
 const NS = 'http://www.w3.org/2000/svg';
 const CELL_R = 17;
@@ -37,56 +32,33 @@ function cellXY(col, step) {
   return [500 + (col - 7) * 57, FOOT[d] - ((step - 1) * (FOOT[d] - TOP[d])) / (HEIGHTS[col] - 1)];
 }
 
-// Demi-teinte : un écran de points (rouge, plus vif au centre de chaque point) et un ton (vert,
-// adouci sur les bords des zones) auquel s'ajoute un bruit large, pour que l'encrage varie d'un
-// endroit à l'autre. Un point s'encre là où écran + ton dépassent le seuil : il grossit avec le
-// ton, et la somme plafonnée à 1 l'empêche de toucher ses voisins.
-const TON = { claire: 'rgb(0 90 0)', dense: 'rgb(0 140 0)' };
-const halftone = () => [
-  el('radialGradient', { id: 'screen-dot' },
-    el('stop', { offset: 0, 'stop-color': '#f00' }), el('stop', { offset: 1, 'stop-color': '#000' })),
-  el('pattern', { id: 'screen', width: 8, height: 8, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(18)' },
-    el('rect', { width: 8, height: 8 }),
-    el('circle', { cx: 2, cy: 2, r: 3.4, fill: 'url(#screen-dot)' }),
-    el('circle', { cx: 6, cy: 6, r: 3.4, fill: 'url(#screen-dot)' })),
-  el('filter', { id: 'blur' }, el('feGaussianBlur', { stdDeviation: 4.5 })),
-  el('filter', { id: 'halftone', x: 0, y: 0, width: 1000, height: 1000, filterUnits: 'userSpaceOnUse', 'color-interpolation-filters': 'sRGB' },
-    el('feTurbulence', { type: 'fractalNoise', baseFrequency: 0.011, numOctaves: 2, seed: 11 }),
-    el('feColorMatrix', { values: '0 0 0 0 0  0.8 0 0 0 0  0 0 0 0 0  0 0 0 0 1', result: 'nuances' }),
-    el('feComposite', { in: 'SourceGraphic', in2: 'nuances', operator: 'arithmetic', k2: 1, k3: 1 }),
-    el('feColorMatrix', { values: '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  9 9 0 0 -12.6', result: 'points' }),
-    el('feFlood', { class: 'ink-flood' }),
-    el('feComposite', { in2: 'points', operator: 'in' })),
-];
-
 const defs = () =>
   el('defs', {},
-    ...halftone(),
-    // encre d'impression : trait à peine irrégulier, légers manques sur le grain de la toile
+    // encre d'impression : trait à peine irrégulier, légers manques sur le grain de la toile ; sur ordinateur
+    // seulement (--print, style.css), un téléphone peine à recalculer ce bruit
     el('filter', { id: 'screenprint' },
       el('feTurbulence', { type: 'fractalNoise', baseFrequency: 0.8, numOctaves: 2, seed: 3, result: 'grain' }),
       el('feDisplacementMap', { in: 'SourceGraphic', in2: 'grain', scale: 1.3, xChannelSelector: 'R', yChannelSelector: 'G', result: 'trait' }),
       el('feTurbulence', { type: 'fractalNoise', baseFrequency: 1.6, seed: 9, result: 'fibres' }),
       el('feColorMatrix', { in: 'fibres', values: '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.4 1.75', result: 'couverture' }),
       el('feComposite', { in: 'trait', in2: 'couverture', operator: 'in' })),
-    el('clipPath', { id: 'cloth' }, el('path', { d: OUTLINE })),
+    // ombre portée : un dégradé, bien plus léger qu'un flou
+    el('radialGradient', { id: 'soft-shadow' },
+      el('stop', { offset: 0.62, 'stop-color': '#3b2a12', 'stop-opacity': 0.3 }), el('stop', { offset: 1, 'stop-color': '#3b2a12', 'stop-opacity': 0 })),
     el('radialGradient', { id: 'wood-edge', r: '62%' },
       el('stop', { offset: 0.6, 'stop-opacity': 0 }), el('stop', { offset: 1, 'stop-opacity': 0.16 })),
     el('pattern', { id: 'wood-grain', width: 40, height: 40, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(-28)' },
       el('path', { d: 'M0 6Q10 4 20 7T40 6M0 17Q12 15 22 18T40 16M0 29Q9 27 20 30T40 28', class: 'grain' }),
       el('path', { d: 'M0 11Q14 9 24 12T40 11M0 23Q10 21 20 24T40 22M0 35Q12 33 24 36T40 34', class: 'grain light' })));
 
-/** Dessine la toile imprimée et renvoie la couche des pions. */
-export function buildBoard(svg) {
-  const print = el('g', { filter: 'url(#screenprint)' },
-    el('g', { 'clip-path': 'url(#cloth)' },
-      el('g', { filter: 'url(#halftone)' },
-        el('rect', { width: 1000, height: 1000, fill: 'url(#screen)' }),
-        el('g', { class: 'tone', filter: 'url(#blur)' },
-          ...traces('trame-claire').map((d) => el('path', { d, fill: TON.claire })),
-          ...traces('trame-dense').map((d) => el('path', { d, fill: TON.dense })))),
-      ...traces('traits').map((d) => el('path', { d, class: 'ridge' }))),
-    el('path', { d: OUTLINE, class: 'outline' }),
+/**
+ * Dessine la toile imprimée et renvoie la couche des pions. Deux SVG superposés : ce qui bouge ne fait
+ * pas redessiner ce qui est imprimé.
+ */
+export function buildBoard(board) {
+  const print = el('svg', { 'aria-hidden': 'true' },
+    defs(),
+    el('image', { href: toile, width: 1000, height: 1000 }),
     // Lettrage de la toile, à sa place et à sa taille : petit mot dessus, gros mot dessous, « ! » détaché.
     el('text', { class: 'lettering' },
       el('tspan', { x: 80, y: 466, class: 'minor' }, 'Can\'t'),
@@ -105,15 +77,15 @@ export function buildBoard(svg) {
     }
     print.append(voie);
   }
-  const pieces = el('g', {}, el('g'), el('g')); // pions, puis grimpeurs par-dessus
-  svg.append(defs(), print, pieces);
+  const pieces = el('svg', { class: 'pieces', 'aria-hidden': 'true' }, el('g'), el('g')); // pions, puis grimpeurs par-dessus
+  board.append(print, pieces);
   return pieces;
 }
 
 /** Un pion en bois centré sur l'origine : celui d'un siège, ou sans siège le bois clair d'un grimpeur. */
 function disc(seat, r = CELL_R + 2) {
   return el('g', seat === undefined ? { class: 'disc' } : { class: 'disc', 'data-seat': seat },
-    el('ellipse', { cx: 1.5, cy: r * 0.38, rx: r, ry: r * 0.92, class: 'shadow' }),
+    el('ellipse', { cx: 1.5, cy: r * 0.38, rx: r + 4, ry: r * 0.92 + 4, fill: 'url(#soft-shadow)' }),
     el('circle', { cy: r * 0.24, r, class: 'side' }),
     el('circle', { r, class: 'face' }),
     el('circle', { r, fill: 'url(#wood-grain)' }),
@@ -126,7 +98,7 @@ function disc(seat, r = CELL_R + 2) {
  * sur le pion : le signe dit à qui est le sommet sans compter sur la seule couleur. Il flotte vers l'extérieur de la montagne,
  * où le sommet voisin est plus bas, et reste sous le bord du plateau au sommet du 7.
  */
-const flag = (seat, col) => el('g', { class: 'flag', filter: 'url(#screenprint)', 'data-seat': seat },
+const flag = (seat, col) => el('g', { class: 'flag', 'data-seat': seat },
   el('g', { transform: `scale(${col < 7 ? -1 : 1} 1)` },
     el('line', { x1: 0, y1: -2, x2: 0, y2: -52 }),
     el('circle', { cy: -53, r: 2.2, class: 'knob' }),
@@ -208,24 +180,26 @@ export function renderPieces(layer, s, ghost) {
  * l'une longe la ligne de la voie à gauche, l'autre à droite, la ligne restant visible entre elles.
  */
 function ropes(s, col) {
-  const group = el('g', { class: 'ropes' });
+  const out = [];
   const duo = s.players.length === 2;
   const rope = (player, from, to, cls) => {
     const { seat } = s.players[player];
     const x = cellXY(col, 1)[0] + (duo ? (player ? 3 : -3) : (seat - 1.5) * 3.4);
-    group.append(el('line', { x1: x, x2: x, y1: cellXY(col, from)[1], y2: cellXY(col, to)[1], class: cls, 'data-seat': seat }));
+    out.push({ x1: x, x2: x, y1: cellXY(col, from)[1], y2: cellXY(col, to)[1], class: cls, 'data-seat': seat });
   };
   s.players.forEach((p, i) => p.progress[col] > 1 && rope(i, 1, p.progress[col], 'rope'));
   const climb = s.climbers[col];
   if (climb && s.phase !== 'bust') rope(s.current, Math.max(1, s.players[s.current].progress[col]), climb, 'rope pending');
-  return group;
+  return out;
 }
 
+const drawn = new WeakMap(); // voie → cordes déjà tracées : seules les voies qui changent sont redessinées
+
 /** Met en évidence des voies (aperçu d'un choix, victoire), marque les voies conquises et trace les cordées. */
-export function markColumns(svg, s, highlighted = []) {
+export function markColumns(board, s, highlighted = []) {
   const winning = s?.phase === 'over' ? winningColumns(s) : [];
-  svg.classList.toggle('ended', winning.length > 0);
-  for (const v of svg.querySelectorAll('.route')) {
+  board.classList.toggle('ended', winning.length > 0);
+  for (const v of board.querySelectorAll('.route')) {
     const col = Number(v.dataset.col);
     const owner = s?.claimed[col] ?? null;
     v.classList.toggle('winning', winning.includes(col));
@@ -233,7 +207,11 @@ export function markColumns(svg, s, highlighted = []) {
     v.classList.toggle('taken', owner !== null);
     if (owner === null) delete v.dataset.seat;
     else v.dataset.seat = s.players[owner].seat;
+    const lines = s && owner === null ? ropes(s, col) : [];
+    const key = JSON.stringify(lines);
+    if (key === (drawn.get(v) ?? '[]')) continue;
+    drawn.set(v, key);
     v.querySelector('.ropes')?.remove();
-    if (s && owner === null) v.querySelector('line').after(ropes(s, col));
+    v.querySelector('line').after(el('g', { class: 'ropes' }, ...lines.map((attrs) => el('line', attrs))));
   }
 }

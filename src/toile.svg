@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   Dessin de la toile, relevé sur la photo du plateau fait maison, redressée et calée case par case
-  sur le repère 1000 × 1000 du plateau. Le jeu ne lit que les tracés (attribut d) des calques
+  sur le repère 1000 × 1000 du plateau. scripts/toile.mjs ne lit que les tracés (attribut d) des calques
   contour, traits, trame-claire et trame-dense ; leurs styles ne servent qu'à l'aperçu.
   Retouche (Inkscape) : garder le repère 1000 × 1000, n'ajouter aucune transformation
   (Préférences > Comportement > Transformations > Stocker la transformation : optimisé),
-  un tracé par élément. Les zones de trame sont floutées et tramées par le jeu : leurs bords
-  peuvent rester approximatifs.
+  un tracé par élément. Les zones de trame sont floutées et tramées à l'impression : leurs
+  bords peuvent rester approximatifs. Après une retouche, lancer « npm run toile » pour refaire toile.webp.
 -->
 <svg xmlns="http://www.w3.org/2000/svg"
      xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"

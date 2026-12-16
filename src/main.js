@@ -14,14 +14,15 @@ const STORAGE = 'meije:v4';
 const ONLINE = 'meije:en-ligne'; // partie en ligne de l'hôte : { code, tokens, game }, à part de la partie sur cet écran
 const GUEST = 'meije:invite'; // invité : { code, token, name }, pour revenir dans la partie après un rechargement
 const PREFS = { leapfrog: false, noSharedStop: false, scaledGoal: false };
+const HOLD = 'meije:apercu'; // l'aperçu au doigt a déjà servi : plus besoin de l'expliquer
 const GUEST_NAME = 'Invité'; // nom d'une place en ligne tant que personne ne l'a prise
 const PHASES = ['roll', 'choose', 'decide', 'bust', 'over'];
 const NUMBERS = { 3: 'Trois', 4: 'Quatre', 5: 'Cinq' };
 const goalText = ({ summits, adjacent }) => `${NUMBERS[summits]} sommets${adjacent ? ', ou trois voisins,' : ''} pour gagner.`;
 const $ = (sel) => document.querySelector(sel);
-const svg = $('#board');
+const board = $('#board');
 const panel = $('#panel');
-const pieces = buildBoard(svg);
+const pieces = buildBoard(board);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 // écran étroit, ou téléphone couché : la mise en page compacte de style.css
 const narrow = matchMedia('(max-width: 820px), (orientation: landscape) and (max-height: 500px)');
@@ -30,10 +31,10 @@ let aiTimer;
 let aiStep = null; // prochain geste de l'ordinateur, qu'un toucher sur le jeu peut avancer
 let aiPick = null; // paire choisie par l'ordinateur, montrée avant d'être jouée
 let aiDecision = null; // 'roll' ou 'stop', montré avant d'être joué
-let previewed = null; // paire montrée au premier toucher, validée au second
 let confirming = false; // abandon de la partie demandé
 let busy = false; // dés en train de rouler
-let touch = false;
+let held = null; // paire sous le doigt, montrée sur le plateau et jouée au relâchement
+let deaf = 0; // jusqu'à cet instant, les boutons ignorent un second appui
 /**
  * Partie en ligne, ou null : { role: 'host' | 'guest', code, status, session, ... }. L'hôte ajoute tokens
  * (place → jeton de l'invité) ; l'invité, seat (la couleur de son pion), name, away (les invités absents)
@@ -122,9 +123,7 @@ function kindLabel(p, i, g) {
 const icon = (seat, size = '') => `<span class="token ${size}" data-icon="${seat}"></span>`;
 const ICON_SIZE = { small: 18, large: 52 };
 
-const PIPS = { 1: [5], 2: [3, 7], 3: [3, 5, 7], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
-const pips = (v) => Array.from({ length: 9 }, (_, i) => `<i${PIPS[v].includes(i + 1) ? ' class="on"' : ''}></i>`).join('');
-const die = (v, cls = '') => `<span class="die ${cls}" role="img" aria-label="dé ${v}">${pips(v)}</span>`;
+const die = (v, cls = '') => `<span class="die ${cls}" data-v="${v}" role="img" aria-label="dé ${v}"></span>`;
 
 const button = (act, label, cls, off, chosen) =>
   `<button type="button" class="action ${cls}${chosen ? ' picked' : ''}" data-act="${act}"${off ? ' disabled' : ''}>${label}</button>`;
@@ -164,10 +163,9 @@ function optionView(g, opt, i) {
   const [a, b] = opt.sums;
   const title = b === undefined ? `${a} <em>seulement</em>` : a === b ? `${a} <em>deux fois</em>` : `${a} <em>et</em> ${b}`;
   const pairs = opt.pairing.map((pair) => `<span class="pair">${pair.map((d) => die(g.dice[d], 'mini')).join('')}</span>`).join('');
-  return `<li><button type="button" class="option${aiPick === i ? ' picked' : ''}${previewed === i ? ' preview' : ''}" data-i="${i}"${myTurn(g) ? '' : ' disabled'}>
+  return `<li><button type="button" class="option${aiPick === i ? ' picked' : ''}${held === i ? ' held' : ''}" data-i="${i}"${myTurn(g) ? '' : ' disabled'}>
     <span class="shortcut" aria-hidden="true">${i + 1}</span><span class="sums">${title}</span><span class="pairs" aria-hidden="true">${pairs}</span>
-    ${opt.blocked !== null ? `<span class="reason why">${blockedReason(g, opt, i)}</span>` : ''}
-    ${previewed === i ? '<span class="reason">Touchez encore pour valider</span>' : ''}</button></li>`;
+    ${opt.blocked !== null ? `<span class="reason why">${blockedReason(g, opt, i)}</span>` : ''}</button></li>`;
 }
 
 /** Sommets conquis au tour précédent, rappelés au début du tour suivant. */
@@ -203,7 +201,8 @@ const phaseViews = {
     return [consigne(conquestView(g) + recap + call + goal), actions(button('roll', 'Lancer les dés', 'primary', busy))];
   },
   choose(g) {
-    return [`<ol class="options">${g.options.map((o, i) => optionView(g, o, i)).join('')}</ol>`];
+    return [`<ol class="options">${g.options.map((o, i) => optionView(g, o, i)).join('')}</ol>`,
+      myTurn(g) && stored(HOLD) !== true ? '<p class="hint"><small>Restez appuyé pour voir, relâchez pour jouer</small></p>' : ''];
   },
   decide(g, _, ai) {
     const pending = pendingSummits(g);
@@ -413,7 +412,7 @@ function joinView() {
 function showBoard(g, shown) {
   const ghost = g?.phase === 'choose' && shown !== null ? choose(g, shown).climbers : undefined;
   renderPieces(pieces, g, ghost);
-  markColumns(svg, g, ghost ? g.options[shown].sums : []);
+  markColumns(board, g, ghost ? g.options[shown].sums : []);
 }
 
 function render() {
@@ -425,7 +424,7 @@ function render() {
       : playersView(g) + netStatus(g) + (ended() ? actions(button('leave', 'Nouvelle partie', 'primary'))
         : g.phase === 'over' ? overView(g) : turnView(g)) + (g.log.length ? journalView(g) : '');
   for (const n of panel.querySelectorAll('[data-icon]')) n.append(discIcon(Number(n.dataset.icon), ICON_SIZE[n.classList[1]] ?? 30));
-  showBoard(g, previewed ?? aiPick);
+  showBoard(g, held ?? aiPick);
   scheduleAI();
   broadcast();
 }
@@ -445,7 +444,7 @@ function announce(prev, next) {
 function commit(state) {
   announce(app.game, state);
   app.game = state;
-  aiPick = aiDecision = previewed = null;
+  aiPick = aiDecision = held = null;
   save();
   render();
 }
@@ -465,15 +464,15 @@ function play(move, ...args) {
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Les dés tremblent et changent de face tant que keep() le demande. */
+/** Les dés sautent et changent de face tant que keep() le demande ; le mouvement lui-même est en CSS. */
 async function shakeDice(keep) {
   const box = panel.querySelector('.dice');
   if (!box || reducedMotion.matches) return;
   box.classList.remove('idle');
   box.classList.add('rolling');
   while (keep()) {
-    for (const d of box.children) d.innerHTML = pips(1 + Math.floor(Math.random() * 6));
-    await wait(70);
+    for (const d of box.children) d.dataset.v = 1 + Math.floor(Math.random() * 6);
+    await wait(120);
   }
 }
 
@@ -485,7 +484,7 @@ async function doRoll() {
   render(); // boutons désactivés pendant que les dés roulent
   cue('roll', myTurn(app.game));
   if (net?.role === 'host') net.session.send({ type: 'rolling' }); // les dés roulent aussi chez l'invité
-  let frames = 6;
+  let frames = 3; // un saut complet (tumble, style.css)
   await shakeDice(() => frames-- > 0);
   busy = false;
   commit(next);
@@ -647,7 +646,7 @@ function joinGame(code, name) {
         aiPick = msg.ui.aiPick !== null && msg.game.options[msg.ui.aiPick] ? msg.ui.aiPick : null;
         aiDecision = msg.ui.aiDecision;
         net.away = msg.ui.away;
-        if (msg.game.phase !== 'choose') previewed = null;
+        if (msg.game.phase !== 'choose') held = null;
         render();
       }
     },
@@ -682,7 +681,7 @@ function leaveOnline() {
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   net = null;
   confirming = busy = false;
-  aiPick = aiDecision = previewed = null;
+  aiPick = aiDecision = held = null;
   app.game = null;
   clearGuests();
   save();
@@ -726,23 +725,71 @@ function hurryAI() {
 const choiceOf = (e) => e.target.closest?.('.option:enabled');
 const index = (node) => Number(node.closest('[data-i]')?.dataset.i);
 
-svg.addEventListener('click', hurryAI);
-panel.addEventListener('pointerdown', (e) => (touch = e.pointerType === 'touch'));
-panel.addEventListener('pointerover', (e) => !touch && choiceOf(e) && showBoard(app.game, index(choiceOf(e))));
-panel.addEventListener('pointerout', (e) => !touch && choiceOf(e) && !choiceOf(e).contains(e.relatedTarget) && showBoard(app.game, null));
+board.addEventListener('click', hurryAI);
+// à la souris, le survol d'une paire montre où iraient les grimpeurs, le clic la joue
+const hovered = (e) => e.pointerType !== 'touch' && choiceOf(e);
+panel.addEventListener('pointerover', (e) => hovered(e) && showBoard(app.game, index(choiceOf(e))));
+panel.addEventListener('pointerout', (e) => hovered(e) && !choiceOf(e).contains(e.relatedTarget) && showBoard(app.game, null));
+
+/* Au doigt, un seul geste : poser montre, glisser compare, relâcher joue ; relâcher hors des paires annule.
+   Un toucher bref joue sans passer par l'aperçu. */
+let finger = null; // { id, timer, shown } du doigt posé sur les paires
+
+/** Retient la paire sous le doigt, ou aucune ; le plateau la montre si le doigt s'attarde. */
+function hold(i) {
+  held = i;
+  for (const o of panel.querySelectorAll('.option')) o.classList.toggle('held', index(o) === i);
+  if (finger?.shown) showBoard(app.game, i);
+}
+
+function letGo() {
+  clearTimeout(finger?.timer);
+  finger = null;
+}
+
+panel.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'touch' || finger || !choiceOf(e) || e.timeStamp < deaf) return;
+  finger = { id: e.pointerId, shown: false };
+  finger.timer = setTimeout(() => {
+    finger.shown = true;
+    write(HOLD, true);
+    if (held !== null) showBoard(app.game, held);
+  }, 120);
+  hold(index(choiceOf(e)));
+});
+// sur le document : un rendu venu d'ailleurs (partie en ligne) peut remplacer le bouton sous le doigt
+document.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== finger?.id) return;
+  const option = document.elementFromPoint(e.clientX, e.clientY)?.closest('.option:enabled');
+  const i = option ? index(option) : null;
+  if (i !== held) hold(i);
+});
+document.addEventListener('pointerup', (e) => {
+  if (e.pointerId !== finger?.id) return;
+  const i = held;
+  letGo();
+  deaf = e.timeStamp + 300; // le clic qui suit, ou un double appui, ne joue pas un second coup
+  if (i !== null) ACTIONS.choose(i);
+});
+document.addEventListener('pointercancel', (e) => {
+  if (e.pointerId !== finger?.id) return;
+  hold(null);
+  letGo();
+});
+// l'appui long n'ouvre pas le menu du navigateur
+panel.addEventListener('contextmenu', (e) => finger && e.preventDefault());
 
 panel.addEventListener('click', (e) => {
   const choix = choiceOf(e);
-  if (choix) {
-    // au toucher, pas de survol : le premier appui montre les grimpeurs, le second valide
-    const i = index(choix);
-    if (!touch || previewed === i) return ACTIONS.choose(i);
-    previewed = i;
-    return render();
+  const btn = choix ?? e.target.closest('[data-act]:enabled');
+  if (!btn) return hurryAI();
+  // en partie, un bouton en remplace un autre sous le doigt : un double appui ne doit pas jouer deux coups
+  if (app.game) {
+    if (e.timeStamp < deaf) return;
+    deaf = e.timeStamp + 300;
   }
-  const btn = e.target.closest('[data-act]:enabled');
-  if (btn) ACTIONS[btn.dataset.act]?.(index(btn), btn);
-  else hurryAI();
+  if (choix) ACTIONS.choose(index(choix));
+  else ACTIONS[btn.dataset.act]?.(index(btn), btn);
 });
 
 panel.addEventListener('input', (e) => {
@@ -849,7 +896,9 @@ document.addEventListener('fullscreenchange', () => {
 });
 
 // sur écran étroit, le plateau est recadré sur la montagne, drapeaux des voies 2 et 12 compris
-const frame = () => svg.setAttribute('viewBox', narrow.matches ? '162 58 676 808' : '6 70 988 910');
+const frame = () => {
+  for (const layer of board.children) layer.setAttribute('viewBox', narrow.matches ? '162 58 676 808' : '6 70 988 910');
+};
 narrow.addEventListener('change', frame);
 frame();
 /** Un lien de partie ouvre l'écran pour rejoindre ; l'invité qui revient après un rechargement est reconnecté. */
