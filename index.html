@@ -1,66 +1,98 @@
 <!doctype html>
 <html lang="fr">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Can't Stop</title>
-    <meta name="description" content="Can't Stop, un jeu de dés de prise de risque : grimpez les onze voies de la montagne, relancez ou arrêtez-vous à temps." />
-    <meta name="theme-color" content="#ebe3d1" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="icon" href="./icone.svg" type="image/svg+xml" />
-    <!-- l'iPhone ne prend pas de SVG pour l'écran d'accueil -->
-    <link rel="apple-touch-icon" href="./icone-180.png" />
-  </head>
-  <body>
-    <main class="table">
-      <svg id="board" role="img" aria-label="Plateau de jeu : onze voies numérotées de 2 à 12"></svg>
-      <header class="header">
-        <p class="mobile-title" aria-hidden="true">Can't Stop</p>
-        <button type="button" class="icon" id="btn-menu" aria-label="Menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-        <nav aria-label="Partie">
-          <!-- sur ordinateur, une ligne : liens puis icônes ; sur mobile, un menu déroulant -->
-          <div class="links">
-            <button type="button" class="link" id="btn-rules" title="Règles"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.3a2.8 2.8 0 1 1 3.9 2.6c-.8.4-1.2.9-1.2 1.7v.6M12 17.3v.1"/></svg><span>Règles</span></button>
-            <button type="button" class="link" id="btn-new-game" title="Nouvelle partie"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4"/></svg><span>Nouvelle partie</span></button>
-          </div>
-          <div class="icons">
-            <button type="button" class="icon" id="btn-sound" title="Couper le son" aria-label="Couper le son"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="waves" d="M15.5 9.2a4 4 0 0 1 0 5.6M18.2 6.5a7.8 7.8 0 0 1 0 11"/><path class="mute" d="m16 9.5 5 5M21 9.5l-5 5"/></svg><span>Couper le son</span></button>
-            <button type="button" class="icon" id="btn-fullscreen" title="Plein écran" aria-label="Plein écran" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><span>Plein écran</span></button>
-          </div>
-        </nav>
-      </header>
-      <section id="panel" aria-label="Tour de jeu"></section>
-    </main>
 
-    <dialog id="rules" aria-labelledby="rules-title">
-      <form method="dialog">
-        <h2 id="rules-title" tabindex="-1" autofocus>Règles</h2>
-        <p>On gagne en conquérant <strong>trois sommets</strong>. Les voies vont de 2 à 12 ; les plus courtes sont les moins probables.</p>
-        <ol>
-          <li>Lancez les quatre dés et regroupez-les en deux paires. Chaque paire désigne une voie : 3 et 5 font avancer sur la voie 8.</li>
-          <li>Un grimpeur monte d'une case par paire jouée. Vous avez <strong>trois grimpeurs</strong> par tour ; une fois posés, seules leurs voies peuvent encore avancer.</li>
-          <li>Après chaque lancer réussi, choisissez : <strong>relancer</strong> pour monter plus haut, ou <strong>vous arrêter</strong> pour remplacer les grimpeurs par vos pions. La progression est alors assurée.</li>
-          <li>Chaque joueur n'a que <strong>neuf pions</strong> : un grimpeur ne peut ouvrir une voie neuve que s'il reste un pion en réserve pour l'y poser.</li>
-          <li>Si aucune paire n'est jouable, c'est la <strong>chute</strong> : les grimpeurs redescendent et le tour est perdu.</li>
-          <li>Atteindre un sommet et s'arrêter conquiert la voie : elle est fermée pour tout le monde et les pions adverses en sont retirés.</li>
-        </ol>
-        <p>Trois variantes, au choix avant la partie :</p>
-        <ul>
-          <li id="rule-leapfrog"><strong>Saute-mouton :</strong> un grimpeur enjambe les cases occupées par des pions adverses.</li>
-          <li id="rule-noSharedStop"><strong>Pas de halte partagée :</strong> tant qu'un de vos grimpeurs est sur la même case qu'un pion adverse, vous ne pouvez pas vous arrêter.</li>
-          <li id="rule-scaledGoal"><strong>Partie longue :</strong><br>
-            - à deux joueurs, <strong>cinq sommets</strong> ou <strong>trois sommets voisins</strong><br>
-            - à trois joueurs, <strong>quatre sommets</strong>
-          </li>
-        </ul>
-        <button class="action secondary">Fermer</button>
-      </form>
-    </dialog>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Can't Stop</title>
+  <meta name="description"
+    content="Can't Stop, un jeu de dés de prise de risque : grimpez les onze voies de la montagne, relancez ou arrêtez-vous à temps." />
+  <meta name="theme-color" content="#ebe3d1" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icone.svg" type="image/svg+xml" />
+  <!-- l'iPhone ne prend pas de SVG pour l'écran d'accueil -->
+  <link rel="apple-touch-icon" href="./icone-180.png" />
+</head>
 
-    <dialog id="stats" aria-labelledby="stats-title"><form method="dialog"></form></dialog>
+<body>
+  <main class="table">
+    <svg id="board" role="img" aria-label="Plateau de jeu : onze voies numérotées de 2 à 12"></svg>
+    <header class="header">
+      <p class="mobile-title" aria-hidden="true">Can't Stop</p>
+      <button type="button" class="icon" id="btn-menu" aria-label="Menu" aria-expanded="false"><svg viewBox="0 0 24 24"
+          aria-hidden="true">
+          <path d="M4 7h16M4 12h16M4 17h16" />
+        </svg></button>
+      <nav aria-label="Partie">
+        <!-- sur ordinateur, une ligne : liens puis icônes ; sur mobile, un menu déroulant -->
+        <div class="links">
+          <button type="button" class="link" id="btn-rules" title="Règles"><svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9.5" />
+              <path d="M9.3 9.3a2.8 2.8 0 1 1 3.9 2.6c-.8.4-1.2.9-1.2 1.7v.6M12 17.3v.1" />
+            </svg><span>Règles</span></button>
+          <button type="button" class="link" id="btn-new-game" title="Nouvelle partie"><svg viewBox="0 0 24 24"
+              aria-hidden="true">
+              <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4" />
+            </svg><span>Nouvelle partie</span></button>
+        </div>
+        <div class="icons">
+          <button type="button" class="icon" id="btn-sound" title="Couper le son" aria-label="Couper le son"><svg
+              viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" />
+              <path class="waves" d="M15.5 9.2a4 4 0 0 1 0 5.6M18.2 6.5a7.8 7.8 0 0 1 0 11" />
+              <path class="mute" d="m16 9.5 5 5M21 9.5l-5 5" />
+            </svg><span>Couper le son</span></button>
+          <button type="button" class="icon" id="btn-fullscreen" title="Plein écran" aria-label="Plein écran"
+            hidden><svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
+            </svg><span>Plein écran</span></button>
+        </div>
+      </nav>
+    </header>
+    <section id="panel" aria-label="Tour de jeu"></section>
+  </main>
 
-    <script type="module" src="./src/main.js"></script>
-  </body>
+  <dialog id="rules" aria-labelledby="rules-title">
+    <form method="dialog">
+      <h2 id="rules-title" tabindex="-1" autofocus>Règles</h2>
+      <p>On gagne en conquérant <strong>trois sommets</strong>. Les voies vont de 2 à 12 ; les plus courtes sont les
+        moins probables.</p>
+      <ol>
+        <li>Lancez les quatre dés et regroupez-les en deux paires. Chaque paire désigne une voie : 3 et 5 font avancer
+          sur la voie 8.</li>
+        <li>Un grimpeur monte d'une case par paire jouée. Vous avez <strong>trois grimpeurs</strong> par tour ; une fois
+          posés, seules leurs voies peuvent encore avancer.</li>
+        <li>Après chaque lancer réussi, choisissez : <strong>relancer</strong> pour monter plus haut, ou <strong>vous
+            arrêter</strong> pour remplacer les grimpeurs par vos pions. La progression est alors assurée.</li>
+        <li>Chaque joueur n'a que <strong>neuf pions</strong> : un grimpeur ne peut ouvrir une voie neuve que s'il reste
+          un pion en réserve pour l'y poser.</li>
+        <li>Si aucune paire n'est jouable, c'est la <strong>chute</strong> : les grimpeurs redescendent et le tour est
+          perdu.</li>
+        <li>Atteindre un sommet et s'arrêter conquiert la voie : elle est fermée pour tout le monde et les pions
+          adverses en sont retirés.</li>
+      </ol>
+      <p>Trois variantes, au choix avant la partie :</p>
+      <ul>
+        <li id="rule-leapfrog"><strong>Saute-mouton :</strong> un grimpeur enjambe les cases occupées par des pions
+          adverses.</li>
+        <li id="rule-noSharedStop"><strong>Pas de halte partagée :</strong> tant qu'un de vos grimpeurs est sur la même
+          case qu'un pion adverse, vous ne pouvez pas vous arrêter.</li>
+        <li id="rule-scaledGoal"><strong>Partie longue :</strong><br>
+          - à deux joueurs, <strong>cinq sommets</strong> ou <strong>trois sommets voisins</strong><br>
+          - à trois joueurs, <strong>quatre sommets</strong>
+        </li>
+      </ul>
+      <button class="action secondary">Fermer</button>
+    </form>
+  </dialog>
+
+  <dialog id="stats" aria-labelledby="stats-title">
+    <form method="dialog"></form>
+  </dialog>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+
 </html>

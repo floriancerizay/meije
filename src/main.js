@@ -133,8 +133,7 @@ const actions = (...buttons) => `<div class="actions${buttons.length > 1 ? ' two
 const decision = (...parts) => `<div class="decision">${parts.join('')}</div>`;
 /** Texte au-dessus des actions ; sans texte, le bloc disparaît. */
 const consigne = (html) => `<div class="prompt">${html}</div>`;
-const summits = (won, cls = '', key = []) => `<span class="summits ${cls}" aria-label="${plural(won.length, 'sommet')}">${
-  won.map((c) => `<b${key.includes(c) ? ' class="key"' : ''}>${c}</b>`).join('')}</span>`;
+const summits = (won, cls = '', key = []) => `<span class="summits ${cls}" aria-label="${plural(won.length, 'sommet')}">${won.map((c) => `<b${key.includes(c) ? ' class="key"' : ''}>${c}</b>`).join('')}</span>`;
 
 /** Réserve de pions d'un joueur, en petits disques de sa couleur. */
 function reserve(g, i) {
@@ -244,9 +243,9 @@ function overView(g) {
       ${summits(won, 'large', cols)}
       <p class="meta">En ${plural(g.turn, 'manche')}.<button type="button" class="link" data-act="stats">Stats</button></p>
     </section>`,
-  net?.role === 'guest'
-    ? `<p class="meta">L'hôte peut lancer une revanche.</p>${actions(button('setup', 'Quitter la partie', 'secondary'))}`
-    : actions(button('rematch', 'Revanche', 'primary'), button('setup', 'Nouvelle partie', 'secondary')));
+    net?.role === 'guest'
+      ? `<p class="meta">L'hôte peut lancer une revanche.</p>${actions(button('setup', 'Quitter la partie', 'secondary'))}`
+      : actions(button('rematch', 'Revanche', 'primary'), button('setup', 'Nouvelle partie', 'secondary')));
 }
 
 // colonnes du bilan : intitulé, valeur du joueur i, et ce qui est le mieux (le plus grand nombre, sauf mention contraire)
@@ -423,8 +422,8 @@ function render() {
   $('#btn-new-game').hidden = !g;
   panel.innerHTML = !g ? (net?.role === 'host' ? lobbyView() : net?.role === 'guest' ? joinView() : setupView())
     : confirming ? playersView(g) + confirmView()
-    : playersView(g) + netStatus(g) + (ended() ? actions(button('leave', 'Nouvelle partie', 'primary'))
-      : g.phase === 'over' ? overView(g) : turnView(g)) + (g.log.length ? journalView(g) : '');
+      : playersView(g) + netStatus(g) + (ended() ? actions(button('leave', 'Nouvelle partie', 'primary'))
+        : g.phase === 'over' ? overView(g) : turnView(g)) + (g.log.length ? journalView(g) : '');
   for (const n of panel.querySelectorAll('[data-icon]')) n.append(discIcon(Number(n.dataset.icon), ICON_SIZE[n.classList[1]] ?? 30));
   showBoard(g, previewed ?? aiPick);
   scheduleAI();
@@ -439,7 +438,7 @@ function announce(prev, next) {
   const claimed = (g) => Object.values(g.claimed).filter((p) => p !== null).length;
   const name = next.phase === 'over' ? 'win'
     : next.phase === 'bust' && prev.phase !== 'bust' ? 'bust'
-    : claimed(next) > claimed(prev) ? 'summit' : null;
+      : claimed(next) > claimed(prev) ? 'summit' : null;
   if (name) cue(name, myTurn(prev));
 }
 
@@ -578,7 +577,7 @@ const ACTIONS = {
     }
   },
   rule: (_, btn) => openRules(btn.dataset.rule),
-  share: () => navigator.share?.({ title: 'Meije', text: 'Une partie de Meije ?', url: linkFor(net.code) }).catch(() => {}),
+  share: () => navigator.share?.({ title: 'Meije', text: 'Une partie de Meije ?', url: linkFor(net.code) }).catch(() => { }),
 };
 
 /* ---------- en ligne ----------
@@ -787,7 +786,7 @@ document.addEventListener('keydown', (e) => {
   const key = e.key.toLowerCase();
   const act = g.phase === 'choose' && g.options[key - 1] ? () => ACTIONS.choose(key - 1)
     : key === 's' && g.phase === 'decide' ? ACTIONS.stop
-    : key === 'enter' && !e.target.closest('button') ? ACTIONS.roll : null;
+      : key === 'enter' && !e.target.closest('button') ? ACTIONS.roll : null;
   if (act) {
     e.preventDefault();
     act();
@@ -840,7 +839,7 @@ showSound();
 const fullscreen = $('#btn-fullscreen');
 fullscreen.hidden = !document.fullscreenEnabled;
 fullscreen.addEventListener('click', () =>
-  (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})); // refus du navigateur : on reste comme on est
+  (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => { })); // refus du navigateur : on reste comme on est
 document.addEventListener('fullscreenchange', () => {
   const label = document.fullscreenElement ? 'Quitter le plein écran' : 'Plein écran';
   fullscreen.title = label;
@@ -893,7 +892,7 @@ try {
 
 // cache hors ligne (public/sw.js), en production seulement ; une fois la page chargée, on lui dit quels fichiers garder
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(() => {}); // sans cache, le jeu marche quand même
+  navigator.serviceWorker.register('./sw.js').catch(() => { }); // sans cache, le jeu marche quand même
   addEventListener('load', () => setTimeout(async () => {
     const sw = await navigator.serviceWorker.ready;
     sw.active?.postMessage(performance.getEntriesByType('resource').map((r) => r.name));
