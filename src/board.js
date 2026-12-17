@@ -162,7 +162,9 @@ export function renderPieces(layer, s, ghost) {
     const [x, y] = cellXY(Number(p.col), p.falling ? p.back || 1 : p.step);
     const [dx, dy, scale] = p.falling ? [0, p.back ? -9 : 34, 0.85] : p.slot;
     const turn = p.falling ? (p.col % 2 ? -200 : 160) : 0;
-    node.style.transform = `translate(${x + dx}px, ${y + dy}px) rotate(${turn}deg) scale(${scale})`;
+    // --piece grossit les pions sur petit écran (style.css)
+    const zoomed = (n) => `calc(${n} * var(--piece, 1))`;
+    node.style.transform = `translate(${x}px, ${y}px) translate(${zoomed(`${dx}px`)}, ${zoomed(`${dy}px`)}) rotate(${turn}deg) scale(${zoomed(scale)})`;
     node.classList.toggle('falling', !!p.falling);
     // fin de partie : les sommets gagnants se posent l'un après l'autre, les autres pions s'effacent
     const rank = summit ? winning.indexOf(Number(p.col)) : -1;

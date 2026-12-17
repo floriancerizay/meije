@@ -285,7 +285,7 @@ circle.trace { fill: none; stroke: var(--ink); stroke-width: 2.6; stroke-dasharr
 /* consigne du tour, au-dessus des actions ; vide, elle ne prend pas de place */
 .prompt { display: grid; align-content: start; gap: 12px; }
 .prompt:empty { display: none; }
-@media (min-width: 821px) and (min-height: 501px), (min-width: 821px) and (orientation: portrait) {
+@media (min-width: 821px) and (min-height: 501px) and (orientation: landscape), (min-width: 1101px) and (min-height: 501px) {
   .players + .decision { padding-top: 18px; background: var(--rule); }
   /* à trois ou quatre joueurs, la réserve passe à côté du niveau, et la carte tient sur deux lignes */
   .players:has(> :nth-child(3)) { gap: 4px; }
@@ -460,6 +460,7 @@ circle.trace { fill: none; stroke: var(--ink); stroke-width: 2.6; stroke-dasharr
   .ghost .disc { animation: none; }
 }
 .recap { display: none; align-items: center; gap: 8px; font-size: 0.92rem; font-weight: 800; }
+.who { display: none; align-items: center; justify-content: center; gap: 8px; font-weight: 900; line-height: 18px; color: var(--ink); }
 
 /* ---------- actions ---------- */
 
@@ -604,7 +605,7 @@ dialog .action { justify-self: start; min-height: 50px; font-size: 1.1rem; }
 /* téléphone : six colonnes ne laissent pas de place aux noms ; le pion suffit à dire qui est qui
    (le nom reste pour les lecteurs d'écran) */
 @media (max-width: 480px) {
-  #stats { padding: 22px 16px 20px; }
+  #stats { padding: 20px 14px 0; }
   .stats-table :is(th, td) { min-width: 34px; padding-inline: 2px; }
   .stats-table thead th { font-size: min(0.7rem, 3vw); }
   .stats-table th:first-child { width: 24px; min-width: 0; max-width: none; }
@@ -616,21 +617,29 @@ dialog .action { justify-self: start; min-height: 50px; font-size: 1.1rem; }
 }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* ---------- écrans étroits ----------
-   Une colonne : en-tête, plateau recadré, tour. Consigne et actions forment une barre
-   fixe en bas, de sorte que plateau et décision restent visibles ensemble. */
+/* ---------- écrans étroits, et tablette debout ----------
+   Tout le jeu tient dans l'écran, sans défiler : en-tête, plateau, puis la barre du tour en bas, sous le
+   pouce. La barre a une hauteur minimale, commune aux phases courantes, pour que le plateau ne change pas
+   de taille à chaque geste ; quand elle doit grandir, le plateau rétrécit au lieu d'être recouvert. */
 
-@media (max-width: 820px), (orientation: landscape) and (max-height: 500px) {
+@media (max-width: 820px), (orientation: portrait) and (max-width: 1100px), (orientation: landscape) and (max-height: 500px) {
+  body { overscroll-behavior: none; } /* pas de rechargement en tirant la page vers le bas */
+
   /* le panneau se fond dans la grille, pour que les joueurs montent à côté du menu */
-  .table { grid-template: none / minmax(0, 1fr) auto; align-content: start; gap: 8px; height: auto; min-height: 100dvh; padding: env(safe-area-inset-top) 16px 24px; }
+  .table {
+    --side: 12px;
+    --bar: 154px;
+    grid-template: auto minmax(200px, 1fr) / minmax(0, 1fr) auto;
+    gap: 6px 8px;
+    height: auto;
+    min-height: 100dvh;
+    padding: env(safe-area-inset-top) var(--side) 0;
+    overflow: clip; /* les tampons arrivent plus grands que l'écran : sans cela, la page s'élargit et dézoome */
+  }
   .table > *, :where(#panel) > * { grid-column: 1 / -1; }
   #panel { display: contents; }
   /* en haut, les joueurs et le menu ; le titre n'apparaît qu'à l'écran de nouvelle partie */
-  .header { grid-area: 1 / 2; position: relative; z-index: 5; justify-content: space-between; gap: 12px; padding-top: 8px; }
-  [data-phase='setup'] .header { grid-column: 1 / -1; }
-  [data-phase='setup'] .mobile-title { display: block; font-size: 1.6rem; }
-  /* avant la partie (réglages, salle d'attente, invitation), le plateau vide ne ferait que repousser le formulaire */
-  [data-phase='setup'] #board { display: none; }
+  .header { grid-area: 1 / 2; position: relative; z-index: 5; justify-content: space-between; gap: 12px; padding-top: 6px; }
   #btn-menu { display: inline-grid; width: 44px; height: 44px; }
   .header.open #btn-menu { background: var(--tint); }
 
@@ -659,77 +668,259 @@ dialog .action { justify-self: start; min-height: 50px; font-size: 1.1rem; }
   .header nav .icon span { display: inline; }
   .header nav .icon[aria-pressed='true'] svg { background: var(--ink); color: var(--cloth-light); }
 
-  #board { grid-row: 2; width: calc(100% + 32px); max-height: none; margin: 0 -16px; aspect-ratio: 648 / 794; overflow: hidden; }
+  /* le plateau prend la place qui reste ; la montagne déborde du cadre jusqu'aux bords de l'écran */
+  #board { grid-row: 2; place-self: stretch; width: auto; max-height: none; margin: 0 calc(-1 * var(--side)); aspect-ratio: auto; overflow: hidden; }
   .lettering { display: none; }
 
   .decision {
-    position: sticky;
+    position: sticky; /* n'a d'effet que si le texte, agrandi par le lecteur, ne tient plus dans l'écran */
     bottom: 0;
     z-index: 2;
-    gap: 10px;
-    margin: 0 -16px;
-    padding: 14px 16px calc(12px + env(safe-area-inset-bottom));
+    gap: 8px;
+    min-height: calc(var(--bar) + env(safe-area-inset-bottom));
+    margin: 0 calc(-1 * var(--side));
+    padding: 14px max(var(--side), 50% - 280px) calc(12px + env(safe-area-inset-bottom));
     background: var(--rule), var(--cloth);
     background-position: 0 4px, 0 0;
-    box-shadow: 0 -10px 16px -12px rgb(60 46 20 / 0.35);
   }
+  /* les actions restent au même endroit d'une phase à l'autre */
+  .decision > * { align-self: center; }
+  .decision > .actions { align-self: end; }
   :where(.decision) p { font-size: 0.98rem; }
+  .hint small { font-size: min(0.88rem, 3.8vw); }
   .prompt { gap: 6px; }
+  .prompt small { display: block; line-height: 1.2; text-align: center; }
   .handover { font-size: 1.15rem; }
-  .stamp { padding: 14px 18px; }
-  .stamp.bust { transform: none; }
-  .stamp.bust h2 { font-size: 1.8rem; }
-  .loss { font-size: 1.1rem; }
-  .action { min-height: 52px; font-size: 1.2rem; line-height: 1.1; padding: 6px 12px; }
+  .action { min-height: 52px; font-size: 1.2rem; line-height: 1.1; padding: 6px 10px; }
+  .actions { gap: 10px; }
+  .actions.two .action { font-size: clamp(1.02rem, 4.9vw, 1.2rem); }
   .dice { gap: 10px; padding: 0; }
   .die { --size: 42px; }
 
-  /* cartes en bandeau : pion, nom et compte, réserve dessous ; à 3 ou 4 joueurs, le pion suffit */
+  /* confirmation d'abandon : la question garde sa place au-dessus des boutons */
+  .turn:has(+ .decision) { padding-top: 14px; }
+  .turn + .decision { --bar: 0px; padding-top: 6px; background: none; }
+
+  /* tampons : la chute met les pas perdus à côté du titre, la victoire ses sommets à côté du texte */
+  .stamp { padding: 13px 16px; }
+  .stamp.bust { grid-template-columns: auto 1fr; align-items: baseline; gap: 4px 12px; transform: none; }
+  .stamp.bust h2 { font-size: 1.7rem; }
+  .stamp.bust p:not(.loss) { grid-area: 2 / 1 / auto / -1; font-size: 0.95rem; line-height: 1.3; }
+  .loss { justify-self: end; font-size: 1.1rem; }
+  .stamp.win { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+  .stamp.win :is(h2, .winner, .meta) { flex: 1 0 100%; }
+  .stamp.win h2 { font-size: 2.1rem; }
+  .winner { gap: 10px; font-size: 1.4rem; }
+  .winner svg { width: 38px; height: 38px; }
+  .how { font-size: 1.05rem; }
+  .summits.large { margin: 0; gap: 5px; }
+  .summits.large b { min-width: 32px; height: 32px; font-size: 0.95rem; }
+  .stamp .meta { margin: 0; }
+  .stamp .link { margin: -6px 0; padding: 10px 8px; }
+
+  /* cartes en bandeau : pion et nom, réserve et compte dessous */
   .players { grid-area: 1 / 1; align-self: end; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
-  .player { grid-template: 'pion nom compte' 'pion reserve reserve' / 22px minmax(0, 1fr) auto; gap: 2px 6px; padding: 4px 6px; }
+  .player { grid-template: 'pion nom nom' 'pion reserve compte' / 24px minmax(0, 1fr) auto; gap: 0 6px; padding: 4px 7px; }
   .player .token { grid-area: pion; }
-  .player .token svg { width: 22px; height: 22px; }
+  .player .token svg { width: 24px; height: 24px; }
   .name { display: contents; }
-  .name-text { grid-area: nom; overflow: hidden; font-size: 0.8rem; text-overflow: ellipsis; white-space: nowrap; }
+  .name-text { grid-area: nom; overflow: hidden; font-size: 0.88rem; text-overflow: ellipsis; white-space: nowrap; }
   .name small, .player .summits { display: none; }
-  .players:has(> :nth-child(3)) .player { grid-template: 'pion compte' 'reserve reserve' / 22px 1fr; }
-  .players:has(> :nth-child(3)) .name-text { display: none; }
-  .players:has(> :nth-child(3)) .reserve { gap: 1px; }
-  .players:has(> :nth-child(3)) .reserve i { width: 4px; height: 4px; }
-  .player .count { grid-area: compte; justify-self: end; font-size: 0.72rem; }
-  .reserve { grid-area: reserve; gap: 2px; margin: 0; }
-  .reserve i { width: 5px; height: 5px; box-shadow: 0 1px 0 var(--seat-side); }
+  .player .count { grid-area: compte; justify-self: end; font-size: 0.82rem; line-height: 1.15; }
+  .reserve { grid-area: reserve; align-self: center; flex-wrap: nowrap; gap: min(2px, 0.5vw); margin: 0; }
+  .reserve i { width: min(6px, 1.5vw); height: min(6px, 1.5vw); box-shadow: 0 1px 0 var(--seat-side); }
 
   /* pendant le choix, chaque paire répète ses dés : le reste du tour s'efface */
   [data-phase='choose'] .dice, #panel > .log { display: none; } /* le journal tient en une ligne : .recap */
-  .options { gap: 6px; }
-  .option { min-height: 48px; padding: 3px 10px; column-gap: 10px; }
-  .sums { font-size: 1.35rem; }
-  .reason { font-size: 0.8rem; line-height: 1.2; }
-  .recap { display: flex; }
+  .recap { display: flex; line-height: 1.25; }
+
+  /* les paires côte à côte, en tuiles : la somme, ses dés, puis ce qui bloque l'autre paire */
+  .options { grid-template-columns: repeat(var(--columns, 2), minmax(0, 1fr)); gap: 6px; }
+  .options:has(> :only-child) { --columns: 1; }
+  .options:has(> :nth-child(3):last-child), .options:has(> :nth-child(5)) { --columns: 3; }
+  .options > li { display: grid; }
+  .option { grid-template-columns: minmax(0, 1fr); align-content: center; justify-items: center; gap: 6px; min-height: 64px; padding: 8px 4px; text-align: center; }
+  .option :is(.sums, .pairs, .reason), .option:not(:has(.reason)) .sums { grid-area: auto; }
+  .option .shortcut { display: none; }
+  .sums { font-size: 1.4rem; }
+  .sums em { font-size: 0.88rem; }
   .option .die.mini { --size: 18px; }
   .pairs { gap: 8px; }
+  .pair { gap: 2px; }
+  .reason { font-size: 0.78rem; line-height: 1.15; text-wrap: balance; }
 
-  .seat { grid-template-columns: 30px minmax(0, 1fr) 44px; }
-  .seat select { grid-column: 2; }
-  .seat .remove { grid-area: 1 / 3; width: 44px; height: 44px; }
-  .add { grid-template-columns: 30px minmax(0, 1fr); margin-right: 54px; }
+  /* fenêtres : « Fermer » reste sous le pouce pendant que le texte défile */
+  dialog { width: calc(100vw - 24px); max-width: 560px; max-height: calc(100dvh - 24px); padding: 22px 18px 0; overscroll-behavior: contain; }
+  dialog h2 { font-size: 1.7rem; }
+  dialog .action { position: sticky; bottom: 14px; justify-self: stretch; min-height: 48px; margin-bottom: 14px; background: var(--cloth-light); box-shadow: 0 14px 0 var(--cloth-light), 0 -8px 8px var(--cloth-light); }
+
+  /* ---- avant la partie (réglages, salle d'attente, invitation) : pas de plateau, un formulaire qui
+     peut défiler, son bouton toujours visible en bas ---- */
+  [data-phase='setup'] .table { grid-template: auto 1fr / minmax(0, 1fr); padding-inline: 16px; }
+  [data-phase='setup'] .header { grid-area: 1 / 1; }
+  [data-phase='setup'] .mobile-title { display: block; font-size: 1.6rem; }
+  [data-phase='setup'] #board { display: none; }
+  [data-phase='setup'] #panel { grid-area: 2 / 1; display: flex; gap: 14px; padding: 0; overflow: visible; }
+  [data-phase='setup'] #panel > .actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin: auto -16px 0;
+    padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
+    background: var(--cloth);
+    box-shadow: 0 -8px 8px var(--cloth);
+  }
+  [data-phase='setup'] #panel > .link { min-height: 44px; }
+  .turn { padding-top: 14px; }
+  .turn .meta { margin-top: 4px; line-height: 1.35; }
+
+  /* sous 16 px, l'iPhone zoome sur le champ touché */
+  .field, select.field, .share .field { font-size: 1rem; }
+  .seats, .seating { gap: 8px; }
+  .seat { grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .seat:has(.remove) { grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1fr) 32px; }
+  .seat .field { min-width: 0; padding-inline: 10px; }
+  .seat select.field { padding-right: 26px; background-position: right 9px center; }
+  .seat .remove { width: 38px; height: 46px; margin-inline: -3px; }
+  .add { grid-template-columns: 30px minmax(0, 1fr); gap: 8px; margin-right: 0; }
+  .seating:has(.remove) .add { margin-right: 40px; }
+  .variants { gap: 0; }
+  .checkbox { min-height: 40px; }
+}
+
+/* téléphone : à 3 ou 4 joueurs, la carte n'a plus la place du nom ; le pion suffit, et la barre du tour dit qui joue */
+@media (max-width: 599px), (orientation: landscape) and (max-height: 500px) {
+  .players:has(> :nth-child(3)) .player { grid-template: 'pion compte' 'reserve reserve' / 22px 1fr; gap: 3px 4px; padding-inline: 6px; }
+  .players:has(> :nth-child(3)) .player .token svg { width: 22px; height: 22px; }
+  .players:has(> :nth-child(3)) .name-text { display: none; }
+  .players:has(> :nth-child(3)) .reserve { gap: 1px; }
+  .players:has(> :nth-child(3)) .reserve i { width: 4.5px; height: 4.5px; }
+  .players:has(> :nth-child(3)) ~ .decision .who { display: flex; }
+}
+
+/* ---------- plateau au doigt ---------- */
+
+@media (max-width: 820px), (orientation: portrait) and (max-width: 1100px), (orientation: landscape) and (max-height: 500px), (pointer: coarse) {
+  /* lisible de loin : cases, chiffres et pions plus gros, presque jointifs ; la montagne s'efface derrière les voies */
+  #board { --piece: 1.28; }
+  #board image { opacity: 0.45; }
+  .route .cell { r: 23px; }
+  .route .summit-cell { r: 27px; }
+  .route .num { font-weight: 900; font-size: 22px; transform: translateY(2.4px); }
+  .route .summit-num { font-size: 29px; transform: translateY(3.4px); }
+  .route line.rope { stroke-width: 4.4; }
+  .flag { scale: calc(1 / var(--piece)); } /* le drapeau garde sa taille, pour rester dans le cadre */
+}
+
+/* très petit téléphone : le nom et le niveau restent lisibles côte à côte */
+@media (max-width: 345px) {
+  .seat:has(.remove) { grid-template-columns: 26px minmax(0, 1fr) minmax(0, 1fr) 30px; gap: 5px; }
+  .seat:has(.remove) .token svg { width: 26px; height: 26px; }
+  .seat:has(.remove) .field { padding-inline: 7px; }
+  .seat:has(.remove) select.field { padding-right: 20px; background-position: right 7px center; background-size: 10px 7px, auto; }
+}
+
+/* grand téléphone, tablette : la place en plus va aux dés et aux boutons */
+@media (max-width: 820px) and (min-height: 740px), (orientation: portrait) and (max-width: 1100px) and (min-height: 740px) {
+  .table { --bar: 218px; }
+  .decision { gap: 14px; }
+  .action { min-height: 58px; }
+  .die { --size: 56px; }
+  .dice { gap: 14px; }
+  .option { min-height: 84px; }
+  .option .die.mini { --size: 20px; }
+  .sums { font-size: 1.6rem; }
+}
+
+/* tablette debout : de la place pour les noms, de plus gros dés, et une montagne plus présente */
+@media (orientation: portrait) and (min-width: 600px) and (max-width: 1100px) and (min-height: 900px) {
+  .table { --bar: 250px; --side: 20px; gap: 10px 12px; padding-top: calc(10px + env(safe-area-inset-top)); }
+  .header { align-self: center; padding-top: 0; }
+  .players { align-self: center; }
+  .players { gap: 8px; }
+  .player { grid-template-columns: 34px minmax(0, 1fr) auto; gap: 2px 10px; padding: 8px 12px; }
+  .player .token svg { width: 34px; height: 34px; }
+  .name-text { font-size: 1.05rem; }
+  .player .count { font-size: 0.95rem; }
+  .reserve { gap: 3px; }
+  .reserve i { width: 7px; height: 7px; }
+  #board image { opacity: 0.7; }
+  .decision { gap: 18px; padding: 20px max(var(--side), 50% - 310px) calc(20px + env(safe-area-inset-bottom)); }
+  .die { --size: 66px; }
+  .dice { gap: 18px; }
+  .actions { gap: 14px; }
+  .action { min-height: 66px; }
+  .actions.two .action, .action { font-size: 1.35rem; }
+  .options { gap: 10px; }
+  .option { min-height: 108px; }
+  .option .die.mini { --size: 26px; }
+  .sums { font-size: 2rem; }
+  .sums em { font-size: 1.05rem; }
+  .reason { font-size: 0.92rem; }
+  .handover { font-size: 1.3rem; }
+  [data-phase='setup'] .table { padding-inline: max(20px, 50% - 310px); }
+  [data-phase='setup'] #panel { gap: 22px; }
+}
+
+/* tablette couchée : la mise en page d'ordinateur, avec un panneau plus étroit au profit du plateau */
+@media (pointer: coarse) and (orientation: landscape) and (min-width: 821px) and (max-width: 1400px) and (min-height: 501px) {
+  .table { grid-template-columns: minmax(0, 1fr) 360px; column-gap: 20px; padding: 20px 20px 0 12px; }
+  #board { max-height: calc(100dvh - 20px); }
+  #board image { opacity: 0.7; }
+  .icon { width: 44px; height: 44px; }
+  .reason { text-wrap: balance; }
+  dialog { padding-bottom: 0; overscroll-behavior: contain; }
+  dialog .action { position: sticky; bottom: 14px; justify-self: stretch; min-height: 48px; margin-bottom: 14px; background: var(--cloth-light); box-shadow: 0 14px 0 var(--cloth-light), 0 -8px 8px var(--cloth-light); }
+  /* sous 16 px, l'iPad zoome sur le champ touché */
+  .field, select.field, .share .field { font-size: 1rem; }
+  .seat { grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1fr) 36px; gap: 8px; }
+  .seat .field { padding-inline: 10px; }
+  .seat select.field { padding-right: 26px; background-position: right 9px center; }
+  .add { grid-template-columns: 30px minmax(0, 1fr); gap: 8px; margin-right: 44px; }
+}
+
+/* petit téléphone : avant le lancer, les dés laissent la place à la consigne, et la reprennent en roulant */
+@media (max-width: 820px) and (max-height: 739px) {
+  .dice.idle:has(+ .prompt > :is(.recap, .handover, .seal)), .dice.rolling + .prompt { display: none; }
 }
 
 /* ---------- téléphone couché ----------
    Le plateau occupe toute la hauteur à gauche ; joueurs, dés et actions se rangent à sa droite. */
 
 @media (orientation: landscape) and (max-height: 500px) {
-  .table { --board: calc(100dvh * 676 / 808); gap: 6px 8px; padding: 0 max(12px, env(safe-area-inset-right)) 12px calc(var(--board) + 12px + env(safe-area-inset-left)); }
+  .table { --board: calc(100dvh * 648 / 794); grid-template-rows: auto 1fr; gap: 6px 8px; padding: 0 max(12px, env(safe-area-inset-right)) 0 calc(var(--board) + 12px + env(safe-area-inset-left)); }
   #board { position: fixed; top: 0; left: env(safe-area-inset-left); width: var(--board); height: 100dvh; margin: 0; }
-  .decision { position: static; margin: 0; padding: 12px 0 0; background: var(--rule); box-shadow: none; }
-  .stamp { padding: 10px 14px; }
-  [data-phase='setup'] .table { padding-left: max(12px, env(safe-area-inset-left)); }
-  /* sans plateau, la largeur suffit pour un joueur par ligne, comme sur ordinateur */
-  .seat { grid-template-columns: 34px minmax(0, 0.9fr) minmax(0, 1.3fr) 44px; }
-  .seat select { grid-column: auto; }
-  .seat .remove { grid-area: auto; }
-  .add { grid-template-columns: 34px minmax(0, 1fr); }
+  .decision { position: static; align-content: center; min-height: 0; margin: 0; padding: 12px 0 calc(10px + env(safe-area-inset-bottom)); background: var(--rule); }
+  .decision > .actions { align-self: center; }
+  .turn:has(+ .decision) { align-self: end; }
+  .turn + .decision { align-content: start; }
+  .stamp { padding: 11px 14px; }
+  /* la victoire sur deux lignes : le titre et le nom, puis les sommets */
+  .stamp.win :is(h2, .winner) { flex: 0 1 auto; }
+  .stamp.win h2 { font-size: 1.7rem; }
+  .winner { gap: 8px; font-size: 1.25rem; }
+  .winner svg { width: 30px; height: 30px; }
+  /* le bilan de quatre joueurs tient sans défiler */
+  #stats { padding-top: 14px; }
+  #stats form { gap: 8px; }
+  #stats h2 { margin: 0; font-size: 1.4rem; }
+  .stats-table :is(th, td) { padding-block: 6px 5px; }
+  #stats .action { min-height: 42px; margin-bottom: 10px; bottom: 10px; }
+
+  [data-phase='setup'] .table { padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)); }
+  /* le menu se met à droite du titre de l'écran, sans prendre de ligne */
+  [data-phase='setup'] .header { justify-self: end; align-self: start; }
+  [data-phase='setup'] .mobile-title { display: none; }
+  [data-phase='setup'] #panel { grid-area: 1 / 1 / -1 / -1; }
+  [data-phase='setup'] .turn { padding-right: 52px; background: none; }
+  [data-phase='setup'] .actions .action { min-height: 46px; }
+  .hint small { font-size: 0.8rem; }
+  /* sans plateau, la largeur suffit pour mettre les variantes à côté des joueurs */
+  [data-phase='setup'] #panel:has(.variants) { display: grid; grid-template: auto 1fr auto / minmax(0, 1.7fr) minmax(0, 1fr); gap: 10px 24px; }
+  [data-phase='setup'] #panel:has(.variants) > :is(.turn, .actions) { grid-column: 1 / -1; }
+  [data-phase='setup'] #panel:has(.variants) > :is(.seating, .variants) { grid-column: auto; align-content: start; }
+  [data-phase='setup'] #panel:has(.variants) > .turn { padding-top: 8px; }
+  .turn h2 { font-size: 1.4rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

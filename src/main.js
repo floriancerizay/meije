@@ -24,8 +24,8 @@ const board = $('#board');
 const panel = $('#panel');
 const pieces = buildBoard(board);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-// écran étroit, ou téléphone couché : la mise en page compacte de style.css
-const narrow = matchMedia('(max-width: 820px), (orientation: landscape) and (max-height: 500px)');
+// écran étroit, tablette debout ou téléphone couché : la mise en page compacte de style.css
+const narrow = matchMedia('(max-width: 820px), (orientation: portrait) and (max-width: 1100px), (orientation: landscape) and (max-height: 500px)');
 
 let aiTimer;
 let aiStep = null; // prochain geste de l'ordinateur, qu'un toucher sur le jeu peut avancer
@@ -225,7 +225,11 @@ const phaseViews = {
 /** Le joueur en cours se lit sur sa carte : le tour commence directement par les dés. */
 function turnView(g) {
   const dice = `<div class="dice${g.dice ? '' : ' idle'}">${(g.dice ?? g.lastDice ?? [5, 3, 6, 2]).map((v) => die(v)).join('')}</div>`;
-  return decision(dice, ...phaseViews[g.phase](g, current(g), !myTurn(g)));
+  const p = current(g);
+  // sur écran compact, à trois ou quatre, les cartes n'ont plus de nom : on dit ici qui joue, quand ce n'est personne
+  // devant l'écran (avant le lancer d'un joueur à distance, la consigne le dit déjà)
+  const who = !myTurn(g) && (p.kind === 'ai' || g.phase !== 'roll') ? `<p class="who">${icon(p.seat, 'small')}Au tour ${esc(de(p.name))}</p>` : '';
+  return decision(who, dice, ...phaseViews[g.phase](g, p, !myTurn(g)));
 }
 
 function overView(g) {
@@ -365,7 +369,7 @@ const names = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} et $
 function netStatus(g) {
   if (!net) return '';
   const text = (t, extra = '') => `<div class="net-status" role="status"><p>${t}</p>${extra}</div>`;
-  if (net.role === 'host' ? !net.session.count && NET_TEXT[net.status] : net.status !== 'connected') return text(NET_TEXT[net.status] ?? '');
+  if (net.role === 'host' ? !net.session.count && NET_TEXT[net.status] : net.status !== 'connected') return NET_TEXT[net.status] ? text(NET_TEXT[net.status]) : ''; // rien à dire avant que l'invité rejoigne
   if (!g) return '';
   const missing = g.players.filter((p) => away().includes(p.seat) && p.seat !== net.seat);
   if (!missing.length) return '';
@@ -427,7 +431,36 @@ function render() {
   showBoard(g, held ?? aiPick);
   scheduleAI();
   broadcast();
+  keepAwake();
 }
+
+/* ---------- veille ----------
+   L'écran reste allumé pendant la partie, et en attendant des joueurs en ligne : un téléphone en veille coupe la
+   connexion. Si plus rien ne bouge pendant dix minutes, le téléphone oublié sur la table peut s'éteindre. */
+
+const IDLE = 10 * 60 * 1000;
+let awake = null; // promesse du verrou de veille, ou null
+let idleTimer;
+
+function letSleep() {
+  clearTimeout(idleTimer);
+  awake?.then((lock) => lock?.release());
+  awake = null;
+}
+
+/** Appelé à chaque rendu : un verrou refusé (batterie faible) ou perdu est redemandé au suivant. */
+function keepAwake() {
+  const waiting = net && !ended();
+  if (document.hidden || app.game?.phase === 'over' || !(app.game || waiting)) return letSleep();
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(letSleep, IDLE);
+  if (awake || !navigator.wakeLock) return;
+  const asked = navigator.wakeLock.request('screen').catch(() => null);
+  const lost = () => { if (awake === asked) awake = null; };
+  awake = asked;
+  asked.then((lock) => (lock ? lock.addEventListener('release', lost) : lost()));
+}
+document.addEventListener('visibilitychange', keepAwake); // le navigateur rend le verrou quand la page est cachée
 
 /* ---------- actions ---------- */
 
@@ -866,6 +899,13 @@ function openRules(variant) {
 }
 $('#btn-rules').addEventListener('click', () => openRules());
 $('#rules').addEventListener('close', scheduleAI);
+// toucher à côté d'une fenêtre la ferme
+for (const dialog of document.querySelectorAll('dialog')) {
+  dialog.addEventListener('click', (e) => {
+    const { left, right, top, bottom } = dialog.getBoundingClientRect();
+    if (e.target === dialog && (e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom)) dialog.close();
+  });
+}
 $('#btn-new-game').addEventListener('click', ACTIONS.ask);
 
 const sound = $('#btn-sound');
@@ -895,9 +935,9 @@ document.addEventListener('fullscreenchange', () => {
   fullscreen.setAttribute('aria-pressed', !!document.fullscreenElement);
 });
 
-// sur écran étroit, le plateau est recadré sur la montagne, drapeaux des voies 2 et 12 compris
+// sur écran étroit, le plateau est cadré au plus près des voies, drapeaux de la 2, de la 7 et de la 12 compris
 const frame = () => {
-  for (const layer of board.children) layer.setAttribute('viewBox', narrow.matches ? '162 58 676 808' : '6 70 988 910');
+  for (const layer of board.children) layer.setAttribute('viewBox', narrow.matches ? '176 62 648 794' : '6 70 988 910');
 };
 narrow.addEventListener('change', frame);
 frame();
